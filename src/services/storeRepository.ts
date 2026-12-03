@@ -11,14 +11,22 @@ import {
   readStringStorage,
   safeWriteStorage,
 } from '../utils/storage';
+import {
+  isSupabaseConfigured,
+  syncInquiryToSupabase,
+  syncNewsletterToSupabase,
+  syncOrderToSupabase,
+} from './supabaseClient';
 
 /**
  * Persistence seam for Moko Store (ADR-0001).
- * Milestone 1 is backed by validated localStorage; Milestone 2 swaps
- * orders, inquiries, and newsletter persistence to Supabase here
- * without changing UI components.
+ * Always persists locally for instant offline-resilient UX, and automatically
+ * syncs orders, inquiries, and newsletter signups to Supabase when
+ * VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.
  */
 export interface StoreRepository {
+  isCloudSyncEnabled: () => boolean;
+
   loadBag: () => BagItem[];
   saveBag: (bag: BagItem[]) => void;
 
@@ -27,6 +35,7 @@ export interface StoreRepository {
 
   loadOrders: () => OrderRecord[];
   saveOrders: (orders: OrderRecord[]) => void;
+  recordOrder: (order: OrderRecord) => void;
 
   loadPromoCode: () => string;
   savePromoCode: (code: string) => void;
@@ -46,6 +55,8 @@ export interface StoreRepository {
 }
 
 export const storeRepository: StoreRepository = {
+  isCloudSyncEnabled: () => isSupabaseConfigured(),
+
   loadBag: readBagStorage,
   saveBag: (bag) => safeWriteStorage(STORAGE_KEYS.bag, bag),
 
@@ -54,6 +65,9 @@ export const storeRepository: StoreRepository = {
 
   loadOrders: readOrdersStorage,
   saveOrders: (orders) => safeWriteStorage(STORAGE_KEYS.orders, orders),
+  recordOrder: (order) => {
+    void syncOrderToSupabase(order);
+  },
 
   loadPromoCode: () => readStringStorage(STORAGE_KEYS.promo, ''),
   savePromoCode: (code) => safeWriteStorage(STORAGE_KEYS.promo, code),
@@ -77,7 +91,12 @@ export const storeRepository: StoreRepository = {
     } catch {
       // ignore storage quota issues
     }
+    void syncNewsletterToSupabase(email);
   },
 
-  submitShowroomInquiry: appendShowroomInquiry,
+  submitShowroomInquiry: (inquiry) => {
+    const record = appendShowroomInquiry(inquiry);
+    void syncInquiryToSupabase(inquiry);
+    return record;
+  },
 };

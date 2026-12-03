@@ -564,6 +564,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const placeOrder = useCallback(
     (order: OrderRecord) => {
       setOrders((prev) => [order, ...prev]);
+      storeRepository.recordOrder(order);
       setLatestOrder(order);
       clearBag();
     },
