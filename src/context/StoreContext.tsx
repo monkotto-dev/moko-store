@@ -16,14 +16,7 @@ import type {
   StoreView,
   ToastItem,
 } from '../types/store';
-import {
-  STORAGE_KEYS,
-  readBagStorage,
-  readOrdersStorage,
-  readStringArrayStorage,
-  readStringStorage,
-  safeWriteStorage,
-} from '../utils/storage';
+import { storeRepository } from '../services/storeRepository';
 
 const VALID_CATEGORY_IDS = new Set<string>(CATEGORIES.map((c) => c.id));
 
@@ -155,16 +148,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('featured');
 
-  const [bag, setBag] = useState<BagItem[]>(() => readBagStorage());
+  const [bag, setBag] = useState<BagItem[]>(() => storeRepository.loadBag());
   const [wishlist, setWishlist] = useState<string[]>(() =>
-    readStringArrayStorage(STORAGE_KEYS.wishlist)
+    storeRepository.loadWishlist()
   );
-  const [orders, setOrders] = useState<OrderRecord[]>(() => readOrdersStorage());
+  const [orders, setOrders] = useState<OrderRecord[]>(() =>
+    storeRepository.loadOrders()
+  );
   const [promoCode, setPromoCode] = useState<string>(() =>
-    readStringStorage(STORAGE_KEYS.promo, '')
+    storeRepository.loadPromoCode()
   );
   const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() =>
-    readStringArrayStorage(STORAGE_KEYS.recent)
+    storeRepository.loadRecentlyViewed()
   );
   const [latestOrder, setLatestOrder] = useState<OrderRecord | null>(null);
 
@@ -261,25 +256,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [viewedProductId]);
 
-  // Persist states
+  // Persist states via repository seam
   useEffect(() => {
-    safeWriteStorage(STORAGE_KEYS.bag, bag);
+    storeRepository.saveBag(bag);
   }, [bag]);
 
   useEffect(() => {
-    safeWriteStorage(STORAGE_KEYS.wishlist, wishlist);
+    storeRepository.saveWishlist(wishlist);
   }, [wishlist]);
 
   useEffect(() => {
-    safeWriteStorage(STORAGE_KEYS.orders, orders);
+    storeRepository.saveOrders(orders);
   }, [orders]);
 
   useEffect(() => {
-    safeWriteStorage(STORAGE_KEYS.promo, promoCode);
+    storeRepository.savePromoCode(promoCode);
   }, [promoCode]);
 
   useEffect(() => {
-    safeWriteStorage(STORAGE_KEYS.recent, recentlyViewed);
+    storeRepository.saveRecentlyViewed(recentlyViewed);
   }, [recentlyViewed]);
 
   const toastId = toast?.id;

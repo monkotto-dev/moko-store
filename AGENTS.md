@@ -27,5 +27,7 @@ Standing brief for coding agents working in `c:\moko-store`. Keep this file shor
 ## Context Pointers
 - Product types & entities: `src/types/store.ts`
 - Catalog, INR pricing, & 28 States + 8 UTs list: `src/data/catalog.ts`
+- Persistence seam (`localStorage` today, Supabase in Milestone 2): `src/services/storeRepository.ts`
 - Checkout validation helpers: `src/utils/validation.ts`
 - Global state & hash router: `src/context/StoreContext.tsx`
+- Architecture decisions (ADRs): `docs/adr/`

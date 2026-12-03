@@ -3,15 +3,12 @@ import {
   AlertCircle,
   ArrowLeft,
   Banknote,
-  CheckCircle2,
   Copy,
   CreditCard,
   Info,
   MapPin,
-  Printer,
   Smartphone,
   Store,
-  Tag,
   Truck,
 } from 'lucide-react';
 import {
@@ -21,16 +18,12 @@ import {
   getProductById,
 } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { storeRepository } from '../services/storeRepository';
 import type {
   FulfillmentMode,
   OrderRecord,
   PaymentMethod,
 } from '../types/store';
-import {
-  STORAGE_KEYS,
-  readCheckoutDraft,
-  safeWriteStorage,
-} from '../utils/storage';
 import {
   formatCardNumber,
   formatExpiry,
@@ -42,7 +35,8 @@ import {
   isValidUpiId,
   luhnCheck,
 } from '../utils/validation';
-import { SmartImage } from './SmartImage';
+import { OrderConfirmationView } from './checkout/OrderConfirmationView';
+import { OrderSummarySidebar } from './checkout/OrderSummarySidebar';
 
 const PICKUP_DAYS = ['Today (Ready in 2 hrs)', 'Tomorrow', 'This Weekend'] as const;
 const PICKUP_SLOTS = [
@@ -70,7 +64,7 @@ export function CheckoutView() {
   } = useStore();
 
   const formTopRef = useRef<HTMLDivElement>(null);
-  const initialDraft = useRef(readCheckoutDraft()).current;
+  const initialDraft = useRef(storeRepository.loadCheckoutDraft()).current;
 
   const [fulfillment, setFulfillment] = useState<FulfillmentMode>(
     initialDraft.fulfillment
@@ -102,15 +96,10 @@ export function CheckoutView() {
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
 
-  // Promo input inside Checkout
-  const [promoInput, setPromoInput] = useState('');
-  const [promoError, setPromoError] = useState('');
-
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Persist non-sensitive contact & shipping draft
   useEffect(() => {
-    safeWriteStorage(STORAGE_KEYS.checkoutDraft, {
+    storeRepository.saveCheckoutDraft({
       fulfillment,
       fullName,
       phone,
@@ -144,147 +133,22 @@ export function CheckoutView() {
     }
   };
 
-  // Order Confirmation State
   if (latestOrder && bag.length === 0) {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-20">
-        <div className="rounded-md bg-[#FBF9F5] border border-[#1C1B19]/12 p-6 sm:p-10 space-y-8">
-          <div className="flex items-start justify-between gap-4 pb-6 border-b border-[#1C1B19]/10">
-            <div className="flex items-start gap-4">
-              <CheckCircle2 className="w-9 h-9 text-[#2D5E2A] shrink-0 stroke-[1.75]" />
-              <div>
-                <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#7D612D] mb-1">
-                  Order Confirmed · {latestOrder.orderNumber}
-                </p>
-                <h1 className="font-serif text-3xl sm:text-4xl font-medium text-[#1C1B19]">
-                  Thank you, {latestOrder.customerName}
-                </h1>
-                <p className="text-sm text-[#625D55] mt-2">
-                  {latestOrder.fulfillment === 'pickup'
-                    ? `Your pieces are being prepared at our ${STORE_INFO.addressLine1} showroom counter.`
-                    : 'Your order is confirmed and being packed at our Thongju, Imphal studio for dispatch.'}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="no-print hidden sm:inline-flex h-9 px-3.5 rounded-md border border-[#1C1B19]/20 text-xs font-medium text-[#1C1B19] hover:border-[#1C1B19] items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print Receipt</span>
-            </button>
-          </div>
-
-          {/* Fulfillment & Payment Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 text-sm">
-            <div className="rounded-md bg-[#EFEAE0]/60 p-4 space-y-1">
-              <p className="text-xs font-medium uppercase tracking-[0.12em] text-[#7D612D]">
-                {latestOrder.fulfillment === 'pickup'
-                  ? 'Local Store Pickup'
-                  : 'Delivery Destination'}
-              </p>
-              <p className="font-medium text-[#1C1B19]">
-                {latestOrder.destinationSummary}
-              </p>
-              {latestOrder.pickupSlot && (
-                <p className="text-xs text-[#625D55]">
-                  Pickup Window: {latestOrder.pickupSlot}
-                </p>
-              )}
-              <p className="text-xs text-[#625D55] font-mono pt-1">
-                {latestOrder.customerPhone}
-              </p>
-            </div>
-
-            <div className="rounded-md bg-[#EFEAE0]/60 p-4 space-y-1">
-              <p className="text-xs font-medium uppercase tracking-[0.12em] text-[#7D612D]">
-                Payment Summary
-              </p>
-              <p className="font-medium text-[#1C1B19]">
-                {latestOrder.paymentDetailLabel}
-              </p>
-              <p className="font-mono text-lg font-medium text-[#1C1B19] tabular-nums pt-1">
-                {formatInr(latestOrder.totalInr)}
-              </p>
-              <p className="text-xs text-[#2D5E2A] font-medium">
-                Status: {latestOrder.status}
-              </p>
-            </div>
-          </div>
-
-          {latestOrder.orderNote && (
-            <div className="rounded-md border border-[#1C1B19]/10 bg-[#F6F3EC] px-4 py-3 text-xs text-[#32302C]">
-              <span className="font-semibold text-[#1C1B19]">Order Note: </span>
-              {latestOrder.orderNote}
-            </div>
-          )}
-
-          {/* Items */}
-          <div className="space-y-3">
-            <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#625D55]">
-              Items Ordered ({latestOrder.items.reduce((s, i) => s + i.quantity, 0)})
-            </h2>
-            <ul className="divide-y divide-[#1C1B19]/10 border-y border-[#1C1B19]/10">
-              {latestOrder.items.map((item) => (
-                <li
-                  key={`${item.productId}-${item.variantLabel}`}
-                  className="py-3 flex items-center justify-between gap-4 text-sm"
-                >
-                  <div>
-                    <p className="font-medium text-[#1C1B19]">
-                      {item.name}{' '}
-                      <span className="font-mono text-xs text-[#625D55]">
-                        × {item.quantity}
-                      </span>
-                    </p>
-                    <p className="text-xs text-[#625D55]">{item.variantLabel}</p>
-                  </div>
-                  <span className="font-mono tabular-nums text-[#1C1B19]">
-                    {formatInr(item.unitPriceInr * item.quantity)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="no-print flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setLatestOrder(null);
-                navigate({ name: 'orders' });
-              }}
-              className="h-11 px-6 rounded-md bg-[#1C1B19] text-[#F6F3EC] hover:bg-[#32302C] text-sm font-medium cursor-pointer"
-            >
-              View Order History
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLatestOrder(null);
-                openCategory('all');
-              }}
-              className="h-11 px-5 rounded-md border border-[#1C1B19]/20 text-[#1C1B19] hover:border-[#1C1B19] text-sm font-medium cursor-pointer"
-            >
-              Continue Shopping
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="sm:hidden h-11 px-5 rounded-md border border-[#1C1B19]/20 text-[#1C1B19] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print Receipt</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      <OrderConfirmationView
+        order={latestOrder}
+        onViewOrders={() => {
+          setLatestOrder(null);
+          navigate({ name: 'orders' });
+        }}
+        onContinueShopping={() => {
+          setLatestOrder(null);
+          openCategory('all');
+        }}
+      />
     );
   }
 
-  // Empty Bag Guard
   if (bag.length === 0) {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center">
@@ -311,16 +175,6 @@ export function CheckoutView() {
       ? 0
       : STORE_INFO.standardShippingInr;
   const grandTotalInr = netSubtotal + shippingInr;
-
-  const handleCheckoutPromo = () => {
-    const res = applyPromoCode(promoInput);
-    if (res.ok) {
-      setPromoInput('');
-      setPromoError('');
-    } else {
-      setPromoError(res.message);
-    }
-  };
 
   const validateAndSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -421,7 +275,6 @@ export function CheckoutView() {
           : 'Confirmed — Preparing Shipment',
     };
 
-    // Clear sensitive card inputs immediately on order creation
     setCardNumber('');
     setCardExpiry('');
     setCardCvv('');
@@ -1058,135 +911,18 @@ export function CheckoutView() {
         </div>
 
         {/* Right: Sticky Order Summary */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 rounded-md bg-[#FBF9F5] border border-[#1C1B19]/12 p-5 sm:p-6 space-y-5">
-          <h2 className="font-serif text-2xl font-medium text-[#1C1B19]">
-            Order Summary
-          </h2>
-
-          <ul className="divide-y divide-[#1C1B19]/10 max-h-72 overflow-y-auto pr-1">
-            {bag.map((item) => {
-              const product = getProductById(item.productId);
-              if (!product) return null;
-              return (
-                <li key={item.key} className="py-3 first:pt-0 flex items-center gap-3">
-                  <div className="w-16 aspect-[4/3] rounded-sm overflow-hidden bg-[#EFEAE0] shrink-0">
-                    <SmartImage
-                      src={product.image}
-                      alt={product.imageAlt}
-                      objectPosition={product.imageObjectPosition}
-                      scale={product.imageScale}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-[#1C1B19] truncate">
-                      {product.name}
-                    </p>
-                    <p className="text-xs text-[#625D55]">
-                      {item.variantLabel} · Qty {item.quantity}
-                    </p>
-                  </div>
-                  <span className="font-mono text-sm tabular-nums text-[#1C1B19] shrink-0">
-                    {formatInr(item.unitPriceInr * item.quantity)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-
-          {/* Inline Promo Code Support inside Checkout */}
-          <div className="border-t border-[#1C1B19]/10 pt-4">
-            {promoCode ? (
-              <div className="flex items-center justify-between text-xs bg-[#EFEAE0] px-3 py-2.5 rounded-md">
-                <span className="inline-flex items-center gap-1.5 text-[#2D5E2A] font-medium">
-                  <Tag className="w-3.5 h-3.5" />
-                  <span>{promoCode} applied (10% off)</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    removePromoCode();
-                    setPromoError('');
-                  }}
-                  className="text-[#625D55] hover:text-[#1C1B19] underline cursor-pointer"
-                >
-                  Remove
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder={`Promo code (${STORE_INFO.promoCode})`}
-                    aria-label="Checkout promo code"
-                    className="flex-1 h-10 px-3 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/15 text-base sm:text-xs text-[#1C1B19] placeholder:text-[#625D55]/75 focus:border-[#9A7B3E] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCheckoutPromo}
-                    className="h-10 px-4 rounded-md border border-[#1C1B19]/25 text-xs font-medium text-[#1C1B19] hover:bg-[#1C1B19] hover:text-[#F6F3EC] transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    Apply
-                  </button>
-                </div>
-                {promoError && (
-                  <p className="text-[11px] text-[#9E2B20]">{promoError}</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="border-t border-[#1C1B19]/10 pt-4 space-y-2 text-sm">
-            <div className="flex justify-between text-[#625D55]">
-              <span>Subtotal</span>
-              <span className="font-mono tabular-nums">
-                {formatInr(bagSubtotalInr)}
-              </span>
-            </div>
-
-            {promoDiscountInr > 0 && (
-              <div className="flex justify-between text-[#2D5E2A]">
-                <span>Promo ({promoCode})</span>
-                <span className="font-mono tabular-nums">
-                  −{formatInr(promoDiscountInr)}
-                </span>
-              </div>
-            )}
-
-            <div className="flex justify-between text-[#625D55]">
-              <span>
-                {fulfillment === 'pickup'
-                  ? 'Thongju Store Pickup'
-                  : 'Courier Shipping'}
-              </span>
-              <span className="font-mono tabular-nums text-[#2D5E2A]">
-                {shippingInr === 0 ? 'FREE' : formatInr(shippingInr)}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-baseline font-semibold text-[#1C1B19] pt-3 border-t border-[#1C1B19]/10">
-              <span>Total Payable (Incl. GST)</span>
-              <span className="font-mono text-xl tabular-nums">
-                {formatInr(grandTotalInr)}
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full h-12 rounded-md bg-[#1C1B19] text-[#F6F3EC] hover:bg-[#32302C] transition-colors text-sm font-medium cursor-pointer"
-          >
-            {paymentMethod === 'cod'
-              ? `Confirm Demo Order · ${formatInr(grandTotalInr)}`
-              : `Place Demo Order · ${formatInr(grandTotalInr)}`}
-          </button>
-
-          <p className="text-[11px] text-[#625D55] text-center">
-            Demo order receipts are saved automatically in your local Order History.
-          </p>
-        </aside>
+        <OrderSummarySidebar
+          bag={bag}
+          bagSubtotalInr={bagSubtotalInr}
+          promoCode={promoCode}
+          promoDiscountInr={promoDiscountInr}
+          fulfillment={fulfillment}
+          paymentMethod={paymentMethod}
+          shippingInr={shippingInr}
+          grandTotalInr={grandTotalInr}
+          onApplyPromo={applyPromoCode}
+          onRemovePromo={removePromoCode}
+        />
       </form>
     </div>
   );

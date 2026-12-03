@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, STORE_INFO } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
-import { appendShowroomInquiry } from '../utils/storage';
+import { storeRepository } from '../services/storeRepository';
 import { SmartImage } from './SmartImage';
 
 const STORE_FAQS = [
@@ -60,7 +60,7 @@ export function ShowroomView() {
       setError('Please complete your name, phone or email, and message.');
       return;
     }
-    appendShowroomInquiry({
+    storeRepository.submitShowroomInquiry({
       name: name.trim(),
       contact: contact.trim(),
       topic,
@@ -166,7 +166,14 @@ export function ShowroomView() {
                   <p className="text-xs uppercase tracking-[0.12em] text-[#625D55] mb-1">
                     Phone Desk
                   </p>
-                  <p className="font-mono text-[#1C1B19]">{STORE_INFO.phone}</p>
+                  <p className="font-mono text-[#1C1B19]">
+                    <a
+                      href={`tel:${STORE_INFO.phone.replace(/\s+/g, '')}`}
+                      className="hover:text-[#7D612D] underline-offset-4 hover:underline"
+                    >
+                      {STORE_INFO.phone}
+                    </a>
+                  </p>
                 </div>
               </div>
 
@@ -176,7 +183,14 @@ export function ShowroomView() {
                   <p className="text-xs uppercase tracking-[0.12em] text-[#625D55] mb-1">
                     Email
                   </p>
-                  <p className="text-[#1C1B19]">{STORE_INFO.email}</p>
+                  <p className="text-[#1C1B19]">
+                    <a
+                      href={`mailto:${STORE_INFO.email}`}
+                      className="hover:text-[#7D612D] underline-offset-4 hover:underline"
+                    >
+                      {STORE_INFO.email}
+                    </a>
+                  </p>
                 </div>
               </div>
             </div>

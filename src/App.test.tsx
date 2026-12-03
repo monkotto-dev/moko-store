@@ -76,4 +76,43 @@ describe('Moko Store vertical-slice flows', () => {
     await user.click(screen.getByRole('button', { name: /Confirm Cancel/i }));
     expect(screen.getByText(/Cancelled by Customer/i)).toBeInTheDocument();
   });
+
+  it('surfaces accessible checkout validation errors on empty submission', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getAllByRole('button', { name: /Add to Bag/i })[0]);
+    await user.click(screen.getByRole('button', { name: /Shopping bag, 1 item/i }));
+    await user.click(screen.getByRole('button', { name: /Proceed to Checkout/i }));
+
+    await user.click(screen.getByRole('button', { name: /Place Demo Order/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/highlighted fields/i);
+    expect(screen.getByLabelText(/Full Name/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/Mobile Number/i)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('persists showroom inquiries locally and exposes clickable contact links', async () => {
+    const user = userEvent.setup();
+    window.location.hash = '#/showroom';
+    render(<App />);
+
+    expect(
+      screen.getAllByRole('link', { name: /\+91 385 244 7903/i })[0]
+    ).toHaveAttribute('href', 'tel:+913852447903');
+
+    await user.type(screen.getByLabelText(/Your Name/i), 'Sanatomba');
+    await user.type(screen.getByLabelText(/Phone or Email/i), '9862011122');
+    await user.type(
+      screen.getByLabelText(/Message/i),
+      'Need 18 solid brass levers for Imphal residence'
+    );
+    await user.click(screen.getByRole('button', { name: /Send Message/i }));
+
+    expect(screen.getByText(/Message received/i)).toBeInTheDocument();
+    const saved = JSON.parse(
+      window.localStorage.getItem(STORAGE_KEYS.inquiries) ?? '[]'
+    );
+    expect(saved).toHaveLength(1);
+    expect(saved[0].name).toBe('Sanatomba');
+  });
 });

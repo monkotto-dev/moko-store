@@ -1,19 +1,15 @@
 import { useState } from 'react';
 import { CATEGORIES, STORE_INFO } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
-import { STORAGE_KEYS } from '../utils/storage';
+import { storeRepository } from '../services/storeRepository';
 import { isValidEmail } from '../utils/validation';
 
 export function Footer() {
   const { navigate, openCategory, showToast } = useStore();
   const [emailInput, setEmailInput] = useState('');
-  const [subscribed, setSubscribed] = useState(() => {
-    try {
-      return Boolean(window.localStorage.getItem(STORAGE_KEYS.newsletter));
-    } catch {
-      return false;
-    }
-  });
+  const [subscribed, setSubscribed] = useState(() =>
+    storeRepository.isNewsletterSubscribed()
+  );
   const [emailError, setEmailError] = useState('');
 
   const handleSubscribe = (e: React.FormEvent) => {
@@ -23,11 +19,7 @@ export function Footer() {
       setEmailError('Enter a valid email address.');
       return;
     }
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.newsletter, cleaned);
-    } catch {
-      // ignore
-    }
+    storeRepository.subscribeNewsletter(cleaned);
     setEmailError('');
     setSubscribed(true);
     setEmailInput('');
@@ -158,9 +150,21 @@ export function Footer() {
               <p>{STORE_INFO.addressLine1}</p>
               <p>{STORE_INFO.addressLine2}</p>
               <p className="pt-1 font-mono text-xs text-[#D7D2C8]">
-                {STORE_INFO.phone}
+                <a
+                  href={`tel:${STORE_INFO.phone.replace(/\s+/g, '')}`}
+                  className="hover:text-[#F6F3EC] underline-offset-4 hover:underline"
+                >
+                  {STORE_INFO.phone}
+                </a>
               </p>
-              <p className="text-xs text-[#B8B2A6]">{STORE_INFO.email}</p>
+              <p className="text-xs text-[#B8B2A6]">
+                <a
+                  href={`mailto:${STORE_INFO.email}`}
+                  className="hover:text-[#F6F3EC] underline-offset-4 hover:underline"
+                >
+                  {STORE_INFO.email}
+                </a>
+              </p>
               <p className="pt-1 text-xs text-[#B8B2A6]">
                 {STORE_INFO.hoursWeekday} · {STORE_INFO.hoursSunday}
               </p>
