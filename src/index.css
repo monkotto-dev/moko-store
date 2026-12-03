@@ -56,3 +56,20 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  [data-print-hidden="true"] {
+    display: none !important;
+  }
+}

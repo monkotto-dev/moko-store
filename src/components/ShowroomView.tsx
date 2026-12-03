@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, STORE_INFO } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { appendShowroomInquiry } from '../utils/storage';
 import { SmartImage } from './SmartImage';
 
 const STORE_FAQS = [
@@ -59,9 +60,15 @@ export function ShowroomView() {
       setError('Please complete your name, phone or email, and message.');
       return;
     }
+    appendShowroomInquiry({
+      name: name.trim(),
+      contact: contact.trim(),
+      topic,
+      message: message.trim(),
+    });
     setError('');
     setSubmitted(true);
-    showToast('Inquiry received by Moko Store, Thongju.');
+    showToast('Inquiry saved locally (MVP preview).');
   };
 
   return (
@@ -207,10 +214,11 @@ export function ShowroomView() {
                 <span>Message received</span>
               </div>
               <p className="text-sm text-[#32302C]">
-                Thank you, <strong>{name}</strong>. Our desk at{' '}
-                <strong>{STORE_INFO.addressLine1}</strong> has logged your{' '}
-                <em>{topic}</em> inquiry and will respond via{' '}
-                <span className="font-mono text-xs">{contact}</span> shortly.
+                Thank you, <strong>{name}</strong>. Your <em>{topic}</em> note
+                for <strong>{STORE_INFO.addressLine1}</strong> has been saved
+                locally in this MVP preview. For urgent enquiries, please call{' '}
+                <span className="font-mono text-xs">{STORE_INFO.phone}</span> or
+                email <span className="font-mono text-xs">{STORE_INFO.email}</span>.
               </p>
               <button
                 type="button"
@@ -229,36 +237,41 @@ export function ShowroomView() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label htmlFor="showroom-name" className="block text-xs font-medium text-[#1C1B19] mb-1.5">
                     Your Name *
                   </label>
                   <input
+                    id="showroom-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Full name"
+                    aria-invalid={Boolean(error && !name.trim())}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label htmlFor="showroom-contact" className="block text-xs font-medium text-[#1C1B19] mb-1.5">
                     Phone or Email *
                   </label>
                   <input
+                    id="showroom-contact"
                     type="text"
                     value={contact}
                     onChange={(e) => setContact(e.target.value)}
                     placeholder="+91 98620... or email"
+                    aria-invalid={Boolean(error && !contact.trim())}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                <label htmlFor="showroom-topic" className="block text-xs font-medium text-[#1C1B19] mb-1.5">
                   Inquiry Topic
                 </label>
                 <select
+                  id="showroom-topic"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   className="w-full h-11 px-3 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
@@ -271,19 +284,25 @@ export function ShowroomView() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                <label htmlFor="showroom-message" className="block text-xs font-medium text-[#1C1B19] mb-1.5">
                   Message *
                 </label>
                 <textarea
+                  id="showroom-message"
                   rows={4}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Share product SKUs, room hardware counts, or questions..."
+                  aria-invalid={Boolean(error && !message.trim())}
                   className="w-full p-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none resize-y"
                 />
               </div>
 
-              {error && <p className="text-xs text-[#9E2B20]">{error}</p>}
+              {error && (
+                <p role="alert" className="text-xs text-[#9E2B20]">
+                  {error}
+                </p>
+              )}
 
               <button
                 type="submit"

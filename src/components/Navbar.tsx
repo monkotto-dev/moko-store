@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Heart, Menu, Search, ShoppingBag, X } from 'lucide-react';
 import { CATEGORIES, STORE_INFO } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
@@ -17,6 +17,15 @@ export function Navbar() {
     setSearchOpen,
   } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const isHardwareShop = view.name === 'shop' && selectedCategory === 'hardware';
 
@@ -128,10 +137,11 @@ export function Navbar() {
               setMobileMenuOpen(false);
               setBagOpen(true);
             }}
+            aria-label={`Shopping bag, ${bagCount} ${bagCount === 1 ? 'item' : 'items'}`}
             className="h-10 px-3 sm:px-4 rounded-md bg-[#1C1B19] text-[#F6F3EC] hover:bg-[#32302C] transition-colors flex items-center gap-1.5 sm:gap-2 text-xs font-medium tracking-wide whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ShoppingBag className="w-4 h-4 stroke-[1.75]" />
-            <span className="hidden xs:inline sm:inline">Bag</span>
+            <span className="hidden sm:inline">Bag</span>
             <span className="font-mono tabular-nums text-[#D9C7A3]">
               ({bagCount})
             </span>

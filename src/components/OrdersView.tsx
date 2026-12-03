@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   MapPin,
@@ -21,6 +21,21 @@ export function OrdersView() {
 
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<FulfillmentFilter>('all');
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [printingOrderNumber, setPrintingOrderNumber] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onAfterPrint = () => setPrintingOrderNumber(null);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => window.removeEventListener('afterprint', onAfterPrint);
+  }, []);
+
+  const handlePrintOrder = (orderNumber: string) => {
+    setPrintingOrderNumber(orderNumber);
+    window.setTimeout(() => {
+      window.print();
+    }, 60);
+  };
 
   const filteredOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -59,7 +74,7 @@ export function OrdersView() {
 
       {/* Order Lookup & Filter Controls */}
       {orders.length > 0 && (
-        <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="no-print mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1 sm:max-w-sm">
             <Search className="w-4 h-4 text-[#625D55] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -140,9 +155,18 @@ export function OrdersView() {
                 ? ['Order Confirmed', 'Packing at Thongju', 'Ready for Pickup']
                 : ['Order Confirmed', 'Packed in Imphal', 'Out for Delivery'];
 
+            const completedStepIndex = /ready|out for delivery|delivered/i.test(order.status)
+              ? 2
+              : /packed|packing/i.test(order.status)
+                ? 1
+                : 0;
+            const hideInPrint =
+              printingOrderNumber !== null && printingOrderNumber !== order.orderNumber;
+
             return (
               <article
                 key={order.orderNumber}
+                data-print-hidden={hideInPrint ? 'true' : undefined}
                 className="rounded-md bg-[#FBF9F5] border border-[#1C1B19]/12 overflow-hidden"
               >
                 <div className="px-5 sm:px-6 py-4 bg-[#EFEAE0]/70 border-b border-[#1C1B19]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -169,7 +193,7 @@ export function OrdersView() {
                   {!order.cancelled && (
                     <div className="grid grid-cols-3 gap-2 pb-4 border-b border-[#1C1B19]/10">
                       {steps.map((stepLabel, idx) => {
-                        const completed = idx <= 1;
+                        const completed = idx <= completedStepIndex;
                         return (
                           <div key={stepLabel} className="space-y-1.5">
                             <div
@@ -265,7 +289,7 @@ export function OrdersView() {
                   </ul>
 
                   {/* Order Actions */}
-                  <div className="pt-3 border-t border-[#1C1B19]/10 flex flex-wrap items-center justify-between gap-3">
+                  <div className="no-print pt-3 border-t border-[#1C1B19]/10 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -277,7 +301,7 @@ export function OrdersView() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => window.print()}
+                        onClick={() => handlePrintOrder(order.orderNumber)}
                         className="h-9 px-3.5 rounded-md border border-[#1C1B19]/20 text-xs font-medium text-[#1C1B19] hover:border-[#1C1B19] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
@@ -286,14 +310,37 @@ export function OrdersView() {
                     </div>
 
                     {!order.cancelled && (
-                      <button
-                        type="button"
-                        onClick={() => cancelOrder(order.orderNumber)}
-                        className="h-9 px-3 rounded-md text-xs font-medium text-[#9E2B20] hover:bg-[#9E2B20]/8 inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Cancel Order</span>
-                      </button>
+                      confirmCancelId === order.orderNumber ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-[#625D55]">Cancel this order?</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              cancelOrder(order.orderNumber);
+                              setConfirmCancelId(null);
+                            }}
+                            className="h-9 px-3 rounded-md bg-[#9E2B20] text-[#FBF9F5] hover:bg-[#7A1E15] text-xs font-medium cursor-pointer"
+                          >
+                            Confirm Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelId(null)}
+                            className="h-9 px-3 rounded-md border border-[#1C1B19]/20 text-xs font-medium text-[#1C1B19] hover:border-[#1C1B19] cursor-pointer"
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(order.orderNumber)}
+                          className="h-9 px-3 rounded-md text-xs font-medium text-[#9E2B20] hover:bg-[#9E2B20]/8 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Cancel Order</span>
+                        </button>
+                      )
                     )}
                   </div>
                 </div>

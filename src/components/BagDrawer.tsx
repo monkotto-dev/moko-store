@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { STORE_INFO, formatInr, getProductById } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { SmartImage } from './SmartImage';
 
 export function BagDrawer() {
@@ -22,6 +23,9 @@ export function BagDrawer() {
     openProduct,
     openCategory,
   } = useStore();
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef, isBagOpen);
 
   const [promoInput, setPromoInput] = useState('');
   const [promoFeedback, setPromoFeedback] = useState<{
@@ -62,7 +66,10 @@ export function BagDrawer() {
       />
 
       {/* Drawer Panel */}
-      <div className="relative z-10 w-full max-w-md bg-[#F6F3EC] h-full flex flex-col border-l border-[#1C1B19]/15 shadow-2xl">
+      <div
+        ref={panelRef}
+        className="relative z-10 w-full max-w-md bg-[#F6F3EC] h-full flex flex-col border-l border-[#1C1B19]/15 shadow-2xl"
+      >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#1C1B19]/10 flex items-center justify-between gap-3">
           <div>

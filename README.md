@@ -1,20 +1,32 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Moko Store
 
-# Run and deploy your AI Studio app
+Curated boutique and architectural home-finishing storefront rooted in **Thongju, Imphal - 795003, Manipur**.
 
-This contains everything you need to run your app locally.
+## Features (MVP)
+- **Six Departments (18 SKUs):** Jewellery, Clothing, Home Finishing Hardware, Decorative Items, Handloom & Home Textiles, and Kitchenware & Tableware.
+- **Catalog & Search:** Instant search (`Cmd/Ctrl + K`), category filters, INR price bands, availability toggle, sorting, and recently viewed tracking.
+- **Product Detail View (PDP):** Finish/size variant swatches with live price deltas, contextual garment size guide / hardware fitting specs, and full-screen zoom inspection.
+- **Shopping Bag & Wishlist:** Persistent slide-over drawers (`localStorage`), promo code support (`MOKO10` for 10% off), and free-shipping threshold tracker (`₹2,500`).
+- **Demo INR Checkout & Orders:** Home delivery across all 28 Indian states & 8 Union Territories or free same-day **Thongju Local Pickup**, simulated UPI/Card/COD flow, printable receipts, and local order history.
 
-View your app in AI Studio: https://ai.studio/apps/4dd34d92-7993-4173-8f41-9479fecd5f09
+## Getting Started
 
-## Run Locally
+**Prerequisites:** Node.js 22+ and `pnpm`
 
-**Prerequisites:**  Node.js
+```bash
+pnpm install
+pnpm dev
+```
 
+Open [http://localhost:3000](http://localhost:3000).
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `pnpm dev` | Start Vite dev server on port 3000 |
+| `pnpm typecheck` | Run TypeScript strict type checking (`tsc --noEmit`) |
+| `pnpm lint` | Run ESLint static checks on `src/` |
+| `pnpm test` | Run Vitest unit & component tests |
+| `pnpm build` | Build production bundle into `dist/` |
+| `pnpm verify` | Run full verification gate (`typecheck` + `lint` + `test` + `build`) |

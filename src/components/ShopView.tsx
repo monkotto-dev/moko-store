@@ -105,16 +105,15 @@ export function ShopView() {
         </p>
       </div>
 
-      {/* Category Filter Tabs */}
+      {/* Category Filter Buttons */}
       <div
-        role="tablist"
+        role="group"
         aria-label="Filter by category"
         className="flex items-center gap-2 overflow-x-auto no-scrollbar py-4 sm:py-5 border-b border-[#1C1B19]/10 -mx-4 px-4 sm:mx-0 sm:px-0"
       >
         <button
           type="button"
-          role="tab"
-          aria-selected={selectedCategory === 'all'}
+          aria-pressed={selectedCategory === 'all'}
           onClick={() => setSelectedCategory('all')}
           className={`px-4 py-2.5 sm:py-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             selectedCategory === 'all'
@@ -131,8 +130,7 @@ export function ShopView() {
             <button
               key={category.id}
               type="button"
-              role="tab"
-              aria-selected={selectedCategory === category.id}
+              aria-pressed={selectedCategory === category.id}
               onClick={() => setSelectedCategory(category.id)}
               className={`px-4 py-2.5 sm:py-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedCategory === category.id

@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { Heart, ShoppingBag, Trash2, X } from 'lucide-react';
 import { formatInr, getCategoryById, getProductById } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { SmartImage } from './SmartImage';
 
 export function WishlistDrawer() {
@@ -14,6 +16,9 @@ export function WishlistDrawer() {
     openProduct,
     openCategory,
   } = useStore();
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef, isWishlistOpen);
 
   if (!isWishlistOpen) return null;
 
@@ -37,7 +42,10 @@ export function WishlistDrawer() {
       />
 
       {/* Drawer Panel */}
-      <div className="relative z-10 w-full max-w-md bg-[#F6F3EC] h-full flex flex-col border-l border-[#1C1B19]/15 shadow-2xl">
+      <div
+        ref={panelRef}
+        className="relative z-10 w-full max-w-md bg-[#F6F3EC] h-full flex flex-col border-l border-[#1C1B19]/15 shadow-2xl"
+      >
         <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#1C1B19]/10 flex items-center justify-between">
           <div>
             <h2 className="font-serif text-2xl font-medium text-[#1C1B19]">

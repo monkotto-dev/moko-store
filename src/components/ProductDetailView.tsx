@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -23,6 +23,7 @@ import {
   getProductById,
 } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { ProductCard } from './ProductCard';
 import { SmartImage } from './SmartImage';
 
@@ -50,25 +51,22 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
   const [openAccordion, setOpenAccordion] = useState<'story' | 'specs' | 'care' | null>('story');
   const [zoomOpen, setZoomOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const zoomDialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (product) {
-      setSelectedVariantId(product.variants[0]?.id ?? '');
-      setQuantity(1);
-      setViewMode('focus');
-      setOpenAccordion('story');
-      setZoomOpen(false);
-      setGuideOpen(false);
-    }
-  }, [productId]);
+  useFocusTrap(zoomDialogRef, zoomOpen);
 
   useEffect(() => {
     if (!zoomOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setZoomOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [zoomOpen]);
 
   if (!product) {
@@ -96,6 +94,9 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
     product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
   const unitPrice = product.priceInr + (activeVariant?.priceDeltaInr ?? 0);
   const saved = isWishlisted(product.id);
+  const hasGarmentSizes =
+    product.category === 'clothing' &&
+    product.variants.some((v) => v.label.startsWith('Size '));
 
   const relatedProducts = [
     ...PRODUCTS.filter((p) => p.category === product.category && p.id !== product.id),
@@ -283,13 +284,13 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
 
               <div className="flex items-center gap-3">
                 <span className="text-[#625D55]">{activeVariant?.label}</span>
-                {(product.category === 'clothing' || product.category === 'hardware') && (
+                {(hasGarmentSizes || product.category === 'hardware') && (
                   <button
                     type="button"
                     onClick={() => setGuideOpen((v) => !v)}
                     className="inline-flex items-center gap-1 text-[#7D612D] hover:text-[#1C1B19] font-medium underline underline-offset-4 cursor-pointer"
                   >
-                    {product.category === 'clothing' ? (
+                    {hasGarmentSizes ? (
                       <>
                         <Ruler className="w-3.5 h-3.5" />
                         <span>Size Guide</span>
@@ -339,7 +340,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
             </div>
 
             {/* Expandable Clothing Size Guide / Hardware Fitting Spec */}
-            {guideOpen && product.category === 'clothing' && (
+            {guideOpen && hasGarmentSizes && (
               <div className="rounded-md bg-[#FBF9F5] border border-[#1C1B19]/15 p-4 text-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <p className="font-semibold text-[#1C1B19]">Garment Measurements (Inches)</p>
@@ -591,6 +592,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
           onClick={() => setZoomOpen(false)}
         >
           <div
+            ref={zoomDialogRef}
             className="relative w-full max-w-4xl flex flex-col gap-4"
             onClick={(e) => e.stopPropagation()}
           >

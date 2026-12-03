@@ -1,9 +1,9 @@
-import imgJewellery from '../assets/images/moko_jewellery_1796294922210.jpg';
-import imgClothing from '../assets/images/moko_clothing_1796294923521.jpg';
-import imgHardware from '../assets/images/moko_hardware_1796294923938.jpg';
-import imgDecor from '../assets/images/moko_decor_1796294924077.jpg';
-import imgTextiles from '../assets/images/moko_textiles_1796294925497.jpg';
-import imgKitchenware from '../assets/images/moko_kitchenware_1796294926487.jpg';
+import imgJewellery from '../assets/images/moko_jewellery_1796294922210.webp';
+import imgClothing from '../assets/images/moko_clothing_1796294923521.webp';
+import imgHardware from '../assets/images/moko_hardware_1796294923938.webp';
+import imgDecor from '../assets/images/moko_decor_1796294924077.webp';
+import imgTextiles from '../assets/images/moko_textiles_1796294925497.webp';
+import imgKitchenware from '../assets/images/moko_kitchenware_1796294926487.webp';
 import type { CategoryInfo, Product } from '../types/store';
 
 export const STORE_INFO = {
@@ -23,31 +23,45 @@ export const STORE_INFO = {
 } as const;
 
 export const INDIAN_STATES = [
+  // Manipur & North-East India
   'Manipur',
+  'Arunachal Pradesh',
   'Assam',
   'Meghalaya',
   'Mizoram',
   'Nagaland',
-  'Tripura',
-  'Arunachal Pradesh',
   'Sikkim',
-  'West Bengal',
-  'Delhi',
-  'Maharashtra',
+  'Tripura',
+  // All other States
+  'Andhra Pradesh',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
   'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
   'Tamil Nadu',
   'Telangana',
-  'Kerala',
-  'Gujarat',
-  'Rajasthan',
   'Uttar Pradesh',
-  'Punjab',
-  'Haryana',
-  'Odisha',
-  'Bihar',
-  'Jharkhand',
-  'Madhya Pradesh',
-  'Goa',
+  'Uttarakhand',
+  'West Bengal',
+  // Union Territories (8)
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
 ] as const;
 
 export const CATEGORIES: CategoryInfo[] = [

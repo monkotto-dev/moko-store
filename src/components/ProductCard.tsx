@@ -90,10 +90,10 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
           {product.shortDescription}
         </p>
 
-        {/* Interactive Compact Variant Picker */}
+        {/* Interactive Compact Variant Picker (accessible >= 36px hit area) */}
         {product.variants.length > 1 && (
           <div className="flex items-center justify-between gap-2 mb-3.5">
-            <div className="flex items-center gap-1.5" role="group" aria-label={`Select option for ${product.name}`}>
+            <div className="flex items-center gap-0.5 -ml-1.5" role="group" aria-label={`Select option for ${product.name}`}>
               {product.variants.map((variant) => {
                 const active = variant.id === activeVariant?.id;
                 return (
@@ -104,17 +104,21 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
                     aria-label={variant.label}
                     aria-pressed={active}
                     onClick={() => setSelectedVariantId(variant.id)}
-                    className={`w-5 h-5 rounded-full border transition-all cursor-pointer flex items-center justify-center ${
-                      active
-                        ? 'border-[#1C1B19] ring-1 ring-[#1C1B19] ring-offset-1 ring-offset-[#FBF9F5]'
-                        : 'border-[#1C1B19]/25 hover:border-[#1C1B19]'
-                    }`}
-                    style={{ backgroundColor: variant.swatchHex ?? '#D8CEBC' }}
-                  />
+                    className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer group/swatch"
+                  >
+                    <span
+                      className={`w-5 h-5 rounded-full border transition-all block ${
+                        active
+                          ? 'border-[#1C1B19] ring-1 ring-[#1C1B19] ring-offset-1 ring-offset-[#FBF9F5]'
+                          : 'border-[#1C1B19]/25 group-hover/swatch:border-[#1C1B19]'
+                      }`}
+                      style={{ backgroundColor: variant.swatchHex ?? '#D8CEBC' }}
+                    />
+                  </button>
                 );
               })}
             </div>
-            <span className="text-[11px] text-[#625D55] truncate max-w-[155px]">
+            <span className="text-[11px] text-[#625D55] truncate max-w-[140px]">
               {activeVariant?.label}
             </span>
           </div>

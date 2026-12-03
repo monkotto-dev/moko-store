@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { ArrowRight, Clock, Search, X } from 'lucide-react';
 import { CATEGORIES, PRODUCTS, formatInr, getCategoryById, getProductById } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { SmartImage } from './SmartImage';
 
 export function SearchModal() {
@@ -16,6 +17,8 @@ export function SearchModal() {
     navigate,
   } = useStore();
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, isSearchOpen);
 
   useEffect(() => {
     if (isSearchOpen) {
@@ -63,7 +66,10 @@ export function SearchModal() {
         onClick={() => setSearchOpen(false)}
       />
 
-      <div className="relative z-10 w-full max-w-2xl rounded-md bg-[#F6F3EC] border border-[#1C1B19]/15 shadow-2xl overflow-hidden">
+      <div
+        ref={dialogRef}
+        className="relative z-10 w-full max-w-2xl rounded-md bg-[#F6F3EC] border border-[#1C1B19]/15 shadow-2xl overflow-hidden"
+      >
         <form
           onSubmit={handleSubmit}
           className="flex items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-[#1C1B19]/10 bg-[#FBF9F5]"

@@ -1,5 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { CATEGORIES, PRODUCTS, STORE_INFO, getProductById } from '../data/catalog';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  CATEGORIES,
+  PRODUCTS,
+  STORE_INFO,
+  getCategoryById,
+  getProductById,
+} from '../data/catalog';
 import type {
   BagItem,
   CategoryId,
@@ -9,26 +16,16 @@ import type {
   StoreView,
   ToastItem,
 } from '../types/store';
-
-const STORAGE_KEYS = {
-  bag: 'moko_store_bag_v1',
-  wishlist: 'moko_store_wishlist_v1',
-  orders: 'moko_store_orders_v1',
-  promo: 'moko_store_promo_v1',
-  recent: 'moko_store_recent_v1',
-} as const;
+import {
+  STORAGE_KEYS,
+  readBagStorage,
+  readOrdersStorage,
+  readStringArrayStorage,
+  readStringStorage,
+  safeWriteStorage,
+} from '../utils/storage';
 
 const VALID_CATEGORY_IDS = new Set<string>(CATEGORIES.map((c) => c.id));
-
-function safeReadStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
 
 function parseHashLocation(): { view: StoreView; category?: CategoryId | 'all' } {
   try {
@@ -73,6 +70,11 @@ function buildHash(view: StoreView, category?: CategoryId | 'all'): string {
     case 'orders':
       return '#/orders';
   }
+}
+
+function clampQuantity(qty: number): number {
+  if (!Number.isFinite(qty)) return 1;
+  return Math.max(1, Math.min(20, Math.round(qty)));
 }
 
 interface StoreContextValue {
@@ -153,18 +155,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('featured');
 
-  const [bag, setBag] = useState<BagItem[]>(() => safeReadStorage<BagItem[]>(STORAGE_KEYS.bag, []));
+  const [bag, setBag] = useState<BagItem[]>(() => readBagStorage());
   const [wishlist, setWishlist] = useState<string[]>(() =>
-    safeReadStorage<string[]>(STORAGE_KEYS.wishlist, [])
+    readStringArrayStorage(STORAGE_KEYS.wishlist)
   );
-  const [orders, setOrders] = useState<OrderRecord[]>(() =>
-    safeReadStorage<OrderRecord[]>(STORAGE_KEYS.orders, [])
-  );
+  const [orders, setOrders] = useState<OrderRecord[]>(() => readOrdersStorage());
   const [promoCode, setPromoCode] = useState<string>(() =>
-    safeReadStorage<string>(STORAGE_KEYS.promo, '')
+    readStringStorage(STORAGE_KEYS.promo, '')
   );
   const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() =>
-    safeReadStorage<string[]>(STORAGE_KEYS.recent, [])
+    readStringArrayStorage(STORAGE_KEYS.recent)
   );
   const [latestOrder, setLatestOrder] = useState<OrderRecord | null>(null);
 
@@ -178,6 +178,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const onHashChange = () => {
       const parsed = parseHashLocation();
       setView(parsed.view);
+      if (parsed.view.name !== 'checkout') {
+        setLatestOrder(null);
+      }
       if (parsed.category) {
         setSelectedCategoryState(parsed.category);
       }
@@ -189,6 +192,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  // Update document.title per active view
+  useEffect(() => {
+    const base = `${STORE_INFO.name} — Thongju, Imphal`;
+    switch (view.name) {
+      case 'home':
+        document.title = `${STORE_INFO.name} — Curated Boutique & Home Finishing | Thongju, Imphal`;
+        break;
+      case 'shop': {
+        const cat = selectedCategory === 'all' ? null : getCategoryById(selectedCategory);
+        document.title = cat ? `${cat.name} | ${base}` : `All Collections | ${base}`;
+        break;
+      }
+      case 'product': {
+        const p = getProductById(view.productId);
+        document.title = p ? `${p.name} | ${base}` : `Piece Not Found | ${base}`;
+        break;
+      }
+      case 'checkout':
+        document.title = `Checkout | ${base}`;
+        break;
+      case 'showroom':
+        document.title = `Showroom & Contact | ${base}`;
+        break;
+      case 'orders':
+        document.title = `Your Orders | ${base}`;
+        break;
+    }
+  }, [view, selectedCategory]);
 
   // Global keyboard shortcuts (Cmd/Ctrl+K for search, Escape to close drawers)
   useEffect(() => {
@@ -220,119 +252,120 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [anyOverlayOpen]);
 
   // Track recently viewed products
+  const viewedProductId = view.name === 'product' ? view.productId : '';
   useEffect(() => {
-    if (view.name === 'product' && getProductById(view.productId)) {
-      setRecentlyViewed((prev) => {
-        const next = [view.productId, ...prev.filter((id) => id !== view.productId)].slice(0, 6);
-        return next;
-      });
+    if (viewedProductId && getProductById(viewedProductId)) {
+      setRecentlyViewed((prev) =>
+        [viewedProductId, ...prev.filter((id) => id !== viewedProductId)].slice(0, 6)
+      );
     }
-  }, [view.name === 'product' ? view.productId : '']);
+  }, [viewedProductId]);
 
   // Persist states
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.bag, JSON.stringify(bag));
-    } catch {
-      // ignore storage quota issues
-    }
+    safeWriteStorage(STORAGE_KEYS.bag, bag);
   }, [bag]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlist));
-    } catch {
-      // ignore
-    }
+    safeWriteStorage(STORAGE_KEYS.wishlist, wishlist);
   }, [wishlist]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
-    } catch {
-      // ignore
-    }
+    safeWriteStorage(STORAGE_KEYS.orders, orders);
   }, [orders]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.promo, JSON.stringify(promoCode));
-    } catch {
-      // ignore
-    }
+    safeWriteStorage(STORAGE_KEYS.promo, promoCode);
   }, [promoCode]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.recent, JSON.stringify(recentlyViewed));
-    } catch {
-      // ignore
-    }
+    safeWriteStorage(STORAGE_KEYS.recent, recentlyViewed);
   }, [recentlyViewed]);
 
+  const toastId = toast?.id;
   useEffect(() => {
-    if (!toast) return;
+    if (!toastId) return;
     const timer = window.setTimeout(() => {
       setToast(null);
     }, 3600);
     return () => window.clearTimeout(timer);
-  }, [toast?.id]);
+  }, [toastId]);
 
-  const showToast = (message: string, actionLabel?: string, onAction?: () => void) => {
-    setToast({
-      id: Date.now(),
-      message,
-      actionLabel,
-      onAction,
-    });
-  };
+  const showToast = useCallback(
+    (message: string, actionLabel?: string, onAction?: () => void) => {
+      setToast({
+        id: Date.now() + Math.random(),
+        message,
+        actionLabel,
+        onAction,
+      });
+    },
+    []
+  );
 
-  const dismissToast = () => setToast(null);
+  const dismissToast = useCallback(() => setToast(null), []);
 
-  const pushHash = (next: StoreView, cat?: CategoryId | 'all') => {
+  const pushHash = useCallback((next: StoreView, cat?: CategoryId | 'all') => {
     const targetHash = buildHash(next, cat);
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
     }
-  };
+  }, []);
 
-  const navigate = (next: StoreView) => {
-    setView(next);
-    pushHash(next, next.name === 'shop' ? selectedCategory : undefined);
-    setBagOpen(false);
-    setWishlistOpen(false);
-    setSearchOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const navigate = useCallback(
+    (next: StoreView) => {
+      setView(next);
+      if (next.name !== 'checkout') {
+        setLatestOrder(null);
+      }
+      pushHash(next, next.name === 'shop' ? selectedCategory : undefined);
+      setBagOpen(false);
+      setWishlistOpen(false);
+      setSearchOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [pushHash, selectedCategory]
+  );
 
-  const setSelectedCategory = (cat: CategoryId | 'all') => {
-    setSelectedCategoryState(cat);
-    if (view.name === 'shop') {
-      pushHash({ name: 'shop' }, cat);
-    }
-  };
+  const setSelectedCategory = useCallback(
+    (cat: CategoryId | 'all') => {
+      setSelectedCategoryState(cat);
+      if (view.name === 'shop') {
+        pushHash({ name: 'shop' }, cat);
+      }
+    },
+    [pushHash, view.name]
+  );
 
-  const openCategory = (category: CategoryId | 'all') => {
-    setSelectedCategoryState(category);
-    setView({ name: 'shop' });
-    pushHash({ name: 'shop' }, category);
-    setBagOpen(false);
-    setWishlistOpen(false);
-    setSearchOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const openCategory = useCallback(
+    (category: CategoryId | 'all') => {
+      setSelectedCategoryState(category);
+      setView({ name: 'shop' });
+      setLatestOrder(null);
+      pushHash({ name: 'shop' }, category);
+      setBagOpen(false);
+      setWishlistOpen(false);
+      setSearchOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [pushHash]
+  );
 
-  const openProduct = (productId: string) => {
-    const next: StoreView = { name: 'product', productId };
-    setView(next);
-    pushHash(next);
-    setBagOpen(false);
-    setWishlistOpen(false);
-    setSearchOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const openProduct = useCallback(
+    (productId: string) => {
+      const next: StoreView = { name: 'product', productId };
+      setView(next);
+      setLatestOrder(null);
+      pushHash(next);
+      setBagOpen(false);
+      setWishlistOpen(false);
+      setSearchOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [pushHash]
+  );
 
-  const resetFilters = () => {
+  const resetFilters = useCallback(() => {
     setSearchQuery('');
     setSelectedCategoryState('all');
     setPriceBand('all');
@@ -341,51 +374,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (view.name === 'shop') {
       pushHash({ name: 'shop' }, 'all');
     }
-  };
+  }, [pushHash, view.name]);
 
-  const addToBag = (
-    productId: string,
-    variantId?: string,
-    quantity = 1,
-    openDrawer = false
-  ) => {
-    const product = getProductById(productId);
-    if (!product) return;
-    const variant =
-      product.variants.find((v) => v.id === variantId) ?? product.variants[0];
-    const unitPriceInr = product.priceInr + (variant.priceDeltaInr ?? 0);
-    const key = `${product.id}::${variant.id}`;
-
-    setBag((prev) => {
-      const existing = prev.find((item) => item.key === key);
-      if (existing) {
-        return prev.map((item) =>
-          item.key === key
-            ? { ...item, quantity: Math.min(20, item.quantity + quantity) }
-            : item
-        );
+  const addToBag = useCallback(
+    (productId: string, variantId?: string, quantity = 1, openDrawer = false) => {
+      const product = getProductById(productId);
+      if (!product) return;
+      if (!product.inStock) {
+        showToast(`${product.name} is currently out of stock.`);
+        return;
       }
-      return [
-        ...prev,
-        {
-          key,
-          productId: product.id,
-          variantId: variant.id,
-          variantLabel: variant.label,
-          quantity,
-          unitPriceInr,
-        },
-      ];
-    });
+      const safeQty = clampQuantity(quantity);
+      const variant =
+        product.variants.find((v) => v.id === variantId) ?? product.variants[0];
+      if (!variant) return;
+      const unitPriceInr = product.priceInr + (variant.priceDeltaInr ?? 0);
+      const key = `${product.id}::${variant.id}`;
 
-    if (openDrawer) {
-      setBagOpen(true);
-    } else {
-      showToast(`Added ${product.name} to bag`, 'View Bag', () => setBagOpen(true));
-    }
-  };
+      setBag((prev) => {
+        const existing = prev.find((item) => item.key === key);
+        if (existing) {
+          return prev.map((item) =>
+            item.key === key
+              ? { ...item, quantity: clampQuantity(item.quantity + safeQty) }
+              : item
+          );
+        }
+        return [
+          ...prev,
+          {
+            key,
+            productId: product.id,
+            variantId: variant.id,
+            variantLabel: variant.label,
+            quantity: safeQty,
+            unitPriceInr,
+          },
+        ];
+      });
 
-  const updateBagQuantity = (key: string, delta: number) => {
+      if (openDrawer) {
+        setBagOpen(true);
+      } else {
+        showToast(`Added ${product.name} to bag`, 'View Bag', () => setBagOpen(true));
+      }
+    },
+    [showToast]
+  );
+
+  const updateBagQuantity = useCallback((key: string, delta: number) => {
     setBag((prev) =>
       prev
         .map((item) =>
@@ -395,16 +432,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         )
         .filter((item) => item.quantity > 0)
     );
-  };
+  }, []);
 
-  const removeBagItem = (key: string) => {
+  const removeBagItem = useCallback((key: string) => {
     setBag((prev) => prev.filter((item) => item.key !== key));
-  };
+  }, []);
 
-  const clearBag = () => {
+  const clearBag = useCallback(() => {
     setBag([]);
     setPromoCode('');
-  };
+  }, []);
 
   const bagCount = useMemo(
     () => bag.reduce((sum, item) => sum + item.quantity, 0),
@@ -423,171 +460,252 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return 0;
   }, [promoCode, bagSubtotalInr]);
 
-  const applyPromoCode = (raw: string): { ok: boolean; message: string } => {
-    const cleaned = raw.trim().toUpperCase();
-    if (!cleaned) {
-      return { ok: false, message: 'Enter a promo code to apply.' };
-    }
-    if (cleaned === STORE_INFO.promoCode) {
-      setPromoCode(STORE_INFO.promoCode);
-      showToast('Code MOKO10 applied — 10% off your bag.');
-      return { ok: true, message: '10% welcome discount applied.' };
-    }
-    return {
-      ok: false,
-      message: `Code "${cleaned}" not recognized. Try ${STORE_INFO.promoCode} for 10% off.`,
-    };
-  };
-
-  const removePromoCode = () => {
-    setPromoCode('');
-  };
-
-  const isWishlisted = (productId: string) => wishlist.includes(productId);
-
-  const toggleWishlist = (productId: string) => {
-    const product = PRODUCTS.find((p) => p.id === productId);
-    const exists = wishlist.includes(productId);
-    setWishlist((prev) =>
-      exists ? prev.filter((id) => id !== productId) : [productId, ...prev]
-    );
-    if (product) {
-      if (exists) {
-        showToast(`Removed ${product.name} from wishlist`);
-      } else {
-        showToast(`Saved ${product.name} to wishlist`, 'View Saved', () =>
-          setWishlistOpen(true)
-        );
+  const applyPromoCode = useCallback(
+    (raw: string): { ok: boolean; message: string } => {
+      const cleaned = raw.trim().toUpperCase();
+      if (!cleaned) {
+        return { ok: false, message: 'Enter a promo code to apply.' };
       }
-    }
-  };
+      if (cleaned === STORE_INFO.promoCode) {
+        setPromoCode(STORE_INFO.promoCode);
+        showToast('Code MOKO10 applied — 10% off your bag.');
+        return { ok: true, message: '10% welcome discount applied.' };
+      }
+      return {
+        ok: false,
+        message: `Code "${cleaned}" not recognized. Try ${STORE_INFO.promoCode} for 10% off.`,
+      };
+    },
+    [showToast]
+  );
 
-  const moveWishlistToBag = (productId: string) => {
-    addToBag(productId, undefined, 1, false);
-    setWishlist((prev) => prev.filter((id) => id !== productId));
-  };
+  const removePromoCode = useCallback(() => {
+    setPromoCode('');
+  }, []);
 
-  const moveAllWishlistToBag = () => {
-    if (wishlist.length === 0) return;
-    const count = wishlist.length;
-    wishlist.forEach((id) => {
-      const product = getProductById(id);
-      if (!product) return;
-      const variant = product.variants[0];
-      const unitPriceInr = product.priceInr + (variant.priceDeltaInr ?? 0);
-      const key = `${product.id}::${variant.id}`;
-      setBag((prev) => {
-        const existing = prev.find((item) => item.key === key);
-        if (existing) {
-          return prev.map((item) =>
-            item.key === key
-              ? { ...item, quantity: Math.min(20, item.quantity + 1) }
-              : item
+  const isWishlisted = useCallback(
+    (productId: string) => wishlist.includes(productId),
+    [wishlist]
+  );
+
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      const product = PRODUCTS.find((p) => p.id === productId);
+      const exists = wishlist.includes(productId);
+      setWishlist((prev) =>
+        exists ? prev.filter((id) => id !== productId) : [productId, ...prev]
+      );
+      if (product) {
+        if (exists) {
+          showToast(`Removed ${product.name} from wishlist`);
+        } else {
+          showToast(`Saved ${product.name} to wishlist`, 'View Saved', () =>
+            setWishlistOpen(true)
           );
         }
-        return [
-          ...prev,
-          {
+      }
+    },
+    [wishlist, showToast]
+  );
+
+  const moveWishlistToBag = useCallback(
+    (productId: string) => {
+      const product = getProductById(productId);
+      if (!product || !product.inStock) {
+        showToast('This item is currently unavailable.');
+        return;
+      }
+      addToBag(productId, undefined, 1, false);
+      setWishlist((prev) => prev.filter((id) => id !== productId));
+    },
+    [addToBag, showToast]
+  );
+
+  const moveAllWishlistToBag = useCallback(() => {
+    if (wishlist.length === 0) return;
+    const eligibleProducts = wishlist
+      .map((id) => getProductById(id))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p && p.inStock && p.variants[0]));
+
+    if (eligibleProducts.length === 0) {
+      showToast('No in-stock wishlist items to move.');
+      return;
+    }
+
+    setBag((prev) => {
+      const next = [...prev];
+      for (const product of eligibleProducts) {
+        const variant = product.variants[0];
+        const unitPriceInr = product.priceInr + (variant.priceDeltaInr ?? 0);
+        const key = `${product.id}::${variant.id}`;
+        const existingIdx = next.findIndex((item) => item.key === key);
+        if (existingIdx >= 0) {
+          next[existingIdx] = {
+            ...next[existingIdx],
+            quantity: clampQuantity(next[existingIdx].quantity + 1),
+          };
+        } else {
+          next.push({
             key,
             productId: product.id,
             variantId: variant.id,
             variantLabel: variant.label,
             quantity: 1,
             unitPriceInr,
-          },
-        ];
-      });
+          });
+        }
+      }
+      return next;
     });
-    setWishlist([]);
+
+    const movedIds = new Set(eligibleProducts.map((p) => p.id));
+    setWishlist((prev) => prev.filter((id) => !movedIds.has(id)));
     setWishlistOpen(false);
     setBagOpen(true);
+    const count = eligibleProducts.length;
     showToast(`Moved ${count} saved ${count === 1 ? 'item' : 'items'} to your bag`);
-  };
+  }, [wishlist, showToast]);
 
-  const placeOrder = (order: OrderRecord) => {
-    setOrders((prev) => [order, ...prev]);
-    setLatestOrder(order);
-    clearBag();
-  };
+  const placeOrder = useCallback(
+    (order: OrderRecord) => {
+      setOrders((prev) => [order, ...prev]);
+      setLatestOrder(order);
+      clearBag();
+    },
+    [clearBag]
+  );
 
-  const cancelOrder = (orderNumber: string) => {
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.orderNumber === orderNumber
-          ? { ...o, cancelled: true, status: 'Cancelled by Customer' }
-          : o
-      )
-    );
-    showToast(`Order ${orderNumber} has been cancelled`);
-  };
+  const cancelOrder = useCallback(
+    (orderNumber: string) => {
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.orderNumber === orderNumber
+            ? { ...o, cancelled: true, status: 'Cancelled by Customer' }
+            : o
+        )
+      );
+      showToast(`Order ${orderNumber} has been cancelled`);
+    },
+    [showToast]
+  );
 
-  const reorderFromOrder = (order: OrderRecord) => {
-    let added = 0;
-    order.items.forEach((item) => {
-      const product = getProductById(item.productId);
-      if (!product) return;
-      const matchedVariant =
-        product.variants.find((v) => v.label === item.variantLabel) ??
-        product.variants[0];
-      addToBag(product.id, matchedVariant.id, item.quantity, false);
-      added += item.quantity;
-    });
-    if (added > 0) {
-      setBagOpen(true);
-      showToast(`Added ${added} item${added === 1 ? '' : 's'} from ${order.orderNumber} to bag`);
-    }
-  };
+  const reorderFromOrder = useCallback(
+    (order: OrderRecord) => {
+      let added = 0;
+      for (const item of order.items) {
+        const product = getProductById(item.productId);
+        if (!product || !product.inStock) continue;
+        const matchedVariant =
+          product.variants.find((v) => v.label === item.variantLabel) ??
+          product.variants[0];
+        if (!matchedVariant) continue;
+        const qty = clampQuantity(item.quantity);
+        addToBag(product.id, matchedVariant.id, qty, false);
+        added += qty;
+      }
+      if (added > 0) {
+        setBagOpen(true);
+        showToast(
+          `Added ${added} item${added === 1 ? '' : 's'} from ${order.orderNumber} to bag`
+        );
+      }
+    },
+    [addToBag, showToast]
+  );
 
-  const value: StoreContextValue = {
-    view,
-    navigate,
-    openCategory,
-    openProduct,
-    searchQuery,
-    setSearchQuery,
-    selectedCategory,
-    setSelectedCategory,
-    priceBand,
-    setPriceBand,
-    inStockOnly,
-    setInStockOnly,
-    sortBy,
-    setSortBy,
-    resetFilters,
-    bag,
-    bagCount,
-    bagSubtotalInr,
-    promoCode,
-    promoDiscountInr,
-    applyPromoCode,
-    removePromoCode,
-    addToBag,
-    updateBagQuantity,
-    removeBagItem,
-    clearBag,
-    wishlist,
-    wishlistCount: wishlist.length,
-    isWishlisted,
-    toggleWishlist,
-    moveWishlistToBag,
-    moveAllWishlistToBag,
-    recentlyViewed,
-    isBagOpen,
-    setBagOpen,
-    isWishlistOpen,
-    setWishlistOpen,
-    isSearchOpen,
-    setSearchOpen,
-    orders,
-    latestOrder,
-    setLatestOrder,
-    placeOrder,
-    cancelOrder,
-    reorderFromOrder,
-    toast,
-    showToast,
-    dismissToast,
-  };
+  const value = useMemo<StoreContextValue>(
+    () => ({
+      view,
+      navigate,
+      openCategory,
+      openProduct,
+      searchQuery,
+      setSearchQuery,
+      selectedCategory,
+      setSelectedCategory,
+      priceBand,
+      setPriceBand,
+      inStockOnly,
+      setInStockOnly,
+      sortBy,
+      setSortBy,
+      resetFilters,
+      bag,
+      bagCount,
+      bagSubtotalInr,
+      promoCode,
+      promoDiscountInr,
+      applyPromoCode,
+      removePromoCode,
+      addToBag,
+      updateBagQuantity,
+      removeBagItem,
+      clearBag,
+      wishlist,
+      wishlistCount: wishlist.length,
+      isWishlisted,
+      toggleWishlist,
+      moveWishlistToBag,
+      moveAllWishlistToBag,
+      recentlyViewed,
+      isBagOpen,
+      setBagOpen,
+      isWishlistOpen,
+      setWishlistOpen,
+      isSearchOpen,
+      setSearchOpen,
+      orders,
+      latestOrder,
+      setLatestOrder,
+      placeOrder,
+      cancelOrder,
+      reorderFromOrder,
+      toast,
+      showToast,
+      dismissToast,
+    }),
+    [
+      view,
+      navigate,
+      openCategory,
+      openProduct,
+      searchQuery,
+      selectedCategory,
+      setSelectedCategory,
+      priceBand,
+      inStockOnly,
+      sortBy,
+      resetFilters,
+      bag,
+      bagCount,
+      bagSubtotalInr,
+      promoCode,
+      promoDiscountInr,
+      applyPromoCode,
+      removePromoCode,
+      addToBag,
+      updateBagQuantity,
+      removeBagItem,
+      clearBag,
+      wishlist,
+      isWishlisted,
+      toggleWishlist,
+      moveWishlistToBag,
+      moveAllWishlistToBag,
+      recentlyViewed,
+      isBagOpen,
+      isWishlistOpen,
+      isSearchOpen,
+      orders,
+      latestOrder,
+      placeOrder,
+      cancelOrder,
+      reorderFromOrder,
+      toast,
+      showToast,
+      dismissToast,
+    ]
+  );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

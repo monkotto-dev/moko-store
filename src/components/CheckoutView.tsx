@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Copy,
   CreditCard,
+  Info,
   MapPin,
   Printer,
   Smartphone,
@@ -25,6 +26,22 @@ import type {
   OrderRecord,
   PaymentMethod,
 } from '../types/store';
+import {
+  STORAGE_KEYS,
+  readCheckoutDraft,
+  safeWriteStorage,
+} from '../utils/storage';
+import {
+  formatCardNumber,
+  formatExpiry,
+  generateUniqueOrderNumber,
+  isValidCardExpiry,
+  isValidEmail,
+  isValidIndianMobile,
+  isValidIndianPincode,
+  isValidUpiId,
+  luhnCheck,
+} from '../utils/validation';
 import { SmartImage } from './SmartImage';
 
 const PICKUP_DAYS = ['Today (Ready in 2 hrs)', 'Tomorrow', 'This Weekend'] as const;
@@ -43,6 +60,7 @@ export function CheckoutView() {
     promoDiscountInr,
     applyPromoCode,
     removePromoCode,
+    orders,
     latestOrder,
     setLatestOrder,
     placeOrder,
@@ -52,28 +70,31 @@ export function CheckoutView() {
   } = useStore();
 
   const formTopRef = useRef<HTMLDivElement>(null);
+  const initialDraft = useRef(readCheckoutDraft()).current;
 
-  const [fulfillment, setFulfillment] = useState<FulfillmentMode>('delivery');
+  const [fulfillment, setFulfillment] = useState<FulfillmentMode>(
+    initialDraft.fulfillment
+  );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
 
-  // Shared contact
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [orderNote, setOrderNote] = useState('');
+  // Shared contact (non-sensitive fields persisted as checkout draft)
+  const [fullName, setFullName] = useState(initialDraft.fullName);
+  const [phone, setPhone] = useState(initialDraft.phone);
+  const [email, setEmail] = useState(initialDraft.email);
+  const [orderNote, setOrderNote] = useState(initialDraft.orderNote);
 
   // Delivery fields
-  const [addressLine, setAddressLine] = useState('');
-  const [landmark, setLandmark] = useState('');
-  const [city, setCity] = useState('Imphal');
-  const [stateName, setStateName] = useState<string>('Manipur');
-  const [pincode, setPincode] = useState('795003');
+  const [addressLine, setAddressLine] = useState(initialDraft.addressLine);
+  const [landmark, setLandmark] = useState(initialDraft.landmark);
+  const [city, setCity] = useState(initialDraft.city);
+  const [stateName, setStateName] = useState<string>(initialDraft.stateName);
+  const [pincode, setPincode] = useState(initialDraft.pincode);
 
   // Local pickup fields
   const [pickupDay, setPickupDay] = useState<string>(PICKUP_DAYS[0]);
   const [pickupSlot, setPickupSlot] = useState<string>(PICKUP_SLOTS[1]);
 
-  // Payment fields
+  // Payment fields (NEVER persisted to localStorage)
   const [upiApp, setUpiApp] = useState<string>(UPI_APPS[0]);
   const [upiId, setUpiId] = useState('');
   const [cardName, setCardName] = useState('');
@@ -86,6 +107,33 @@ export function CheckoutView() {
   const [promoError, setPromoError] = useState('');
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Persist non-sensitive contact & shipping draft
+  useEffect(() => {
+    safeWriteStorage(STORAGE_KEYS.checkoutDraft, {
+      fulfillment,
+      fullName,
+      phone,
+      email,
+      addressLine,
+      landmark,
+      city,
+      stateName,
+      pincode,
+      orderNote,
+    });
+  }, [
+    fulfillment,
+    fullName,
+    phone,
+    email,
+    addressLine,
+    landmark,
+    city,
+    stateName,
+    pincode,
+    orderNote,
+  ]);
 
   const copyPickupAddress = async () => {
     try {
@@ -122,7 +170,7 @@ export function CheckoutView() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="hidden sm:inline-flex h-9 px-3.5 rounded-md border border-[#1C1B19]/20 text-xs font-medium text-[#1C1B19] hover:border-[#1C1B19] items-center gap-1.5 shrink-0 cursor-pointer"
+              className="no-print hidden sm:inline-flex h-9 px-3.5 rounded-md border border-[#1C1B19]/20 text-xs font-medium text-[#1C1B19] hover:border-[#1C1B19] items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Receipt</span>
@@ -201,7 +249,7 @@ export function CheckoutView() {
             </ul>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
+          <div className="no-print flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
             <button
               type="button"
               onClick={() => {
@@ -264,17 +312,6 @@ export function CheckoutView() {
       : STORE_INFO.standardShippingInr;
   const grandTotalInr = netSubtotal + shippingInr;
 
-  const formatCardNumber = (val: string) => {
-    const digits = val.replace(/\D/g, '').slice(0, 16);
-    return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-  };
-
-  const formatExpiry = (val: string) => {
-    const digits = val.replace(/\D/g, '').slice(0, 4);
-    if (digits.length > 2) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    return digits;
-  };
-
   const handleCheckoutPromo = () => {
     const res = applyPromoCode(promoInput);
     if (res.ok) {
@@ -290,11 +327,10 @@ export function CheckoutView() {
     const nextErrors: Record<string, string> = {};
 
     if (!fullName.trim()) nextErrors.fullName = 'Please enter your full name.';
-    const cleanPhone = phone.replace(/\D/g, '');
-    if (cleanPhone.length < 10) {
+    if (!isValidIndianMobile(phone)) {
       nextErrors.phone = 'Enter a valid 10-digit Indian mobile number.';
     }
-    if (!email.trim() || !email.includes('@')) {
+    if (!isValidEmail(email)) {
       nextErrors.email = 'Enter a valid email address for your receipt.';
     }
 
@@ -303,22 +339,22 @@ export function CheckoutView() {
         nextErrors.addressLine = 'Enter house number, street, or locality.';
       }
       if (!city.trim()) nextErrors.city = 'Enter your city or town.';
-      if (!/^\d{6}$/.test(pincode.trim())) {
+      if (!isValidIndianPincode(pincode)) {
         nextErrors.pincode = 'Enter a valid 6-digit Indian PIN code.';
       }
     }
 
     if (paymentMethod === 'upi') {
-      if (!upiId.trim() || !upiId.includes('@')) {
+      if (!isValidUpiId(upiId)) {
         nextErrors.upiId = 'Enter a valid UPI ID (for example: name@okaxis).';
       }
     } else if (paymentMethod === 'card') {
       if (!cardName.trim()) nextErrors.cardName = 'Enter name on card.';
-      if (cardNumber.replace(/\D/g, '').length < 16) {
-        nextErrors.cardNumber = 'Enter a valid 16-digit card number.';
+      if (!luhnCheck(cardNumber)) {
+        nextErrors.cardNumber = 'Enter a valid card number.';
       }
-      if (!/^\d{2}\/\d{2}$/.test(cardExpiry)) {
-        nextErrors.cardExpiry = 'Use MM/YY format.';
+      if (!isValidCardExpiry(cardExpiry)) {
+        nextErrors.cardExpiry = 'Enter a valid future expiry (MM/YY).';
       }
       if (!/^\d{3,4}$/.test(cardCvv)) {
         nextErrors.cardCvv = 'Enter 3 or 4 digit CVV.';
@@ -331,7 +367,7 @@ export function CheckoutView() {
       return;
     }
 
-    const orderNumber = `MOKO-${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderNumber = generateUniqueOrderNumber(orders.map((o) => o.orderNumber));
     const items = bag.map((item) => {
       const product = getProductById(item.productId);
       return {
@@ -385,6 +421,11 @@ export function CheckoutView() {
           : 'Confirmed — Preparing Shipment',
     };
 
+    // Clear sensitive card inputs immediately on order creation
+    setCardNumber('');
+    setCardExpiry('');
+    setCardCvv('');
+
     placeOrder(order);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -405,13 +446,24 @@ export function CheckoutView() {
         <span>Continue Shopping</span>
       </button>
 
-      <div className="pb-6 sm:pb-8 border-b border-[#1C1B19]/10 mb-8 sm:mb-10">
+      <div className="pb-6 sm:pb-8 border-b border-[#1C1B19]/10 mb-6 sm:mb-8">
         <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#7D612D] mb-2">
-          Secure INR Checkout
+          INR Checkout · MVP Preview
         </p>
         <h1 className="font-serif text-3xl sm:text-5xl font-medium text-[#1C1B19]">
           Complete Your Order
         </h1>
+      </div>
+
+      {/* Transparent MVP Demo Checkout Disclosure */}
+      <div className="mb-6 rounded-md bg-[#EFEAE0]/80 border border-[#9A7B3E]/35 px-4 py-3 flex items-start gap-3 text-xs text-[#32302C]">
+        <Info className="w-4 h-4 text-[#7D612D] shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          <strong className="font-semibold text-[#1C1B19]">Demo Storefront Checkout:</strong>{' '}
+          No real payment is charged. Orders are saved locally in your browser
+          for previewing receipts and tracking—please do not enter real live
+          bank card credentials.
+        </p>
       </div>
 
       {errorCount > 0 && (
@@ -446,6 +498,7 @@ export function CheckoutView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
+                aria-pressed={fulfillment === 'delivery'}
                 onClick={() => setFulfillment('delivery')}
                 className={`p-4 rounded-md border text-left transition-colors cursor-pointer ${
                   fulfillment === 'delivery'
@@ -473,6 +526,7 @@ export function CheckoutView() {
 
               <button
                 type="button"
+                aria-pressed={fulfillment === 'pickup'}
                 onClick={() => setFulfillment('pickup')}
                 className={`p-4 rounded-md border text-left transition-colors cursor-pointer ${
                   fulfillment === 'pickup'
@@ -498,53 +552,77 @@ export function CheckoutView() {
             {/* Contact Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                <label
+                  htmlFor="checkout-full-name"
+                  className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                >
                   Full Name *
                 </label>
                 <input
+                  id="checkout-full-name"
                   type="text"
                   autoComplete="name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="e.g., Thoiba Ningthoujam"
+                  aria-invalid={Boolean(errors.fullName)}
+                  aria-describedby={errors.fullName ? 'err-fullName' : undefined}
                   className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
                 />
                 {errors.fullName && (
-                  <p className="text-xs text-[#9E2B20] mt-1">{errors.fullName}</p>
+                  <p id="err-fullName" className="text-xs text-[#9E2B20] mt-1">
+                    {errors.fullName}
+                  </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                <label
+                  htmlFor="checkout-phone"
+                  className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                >
                   Mobile Number (+91) *
                 </label>
                 <input
+                  id="checkout-phone"
                   type="tel"
                   autoComplete="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="98620 00000"
+                  aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={errors.phone ? 'err-phone' : undefined}
                   className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm font-mono focus:border-[#9A7B3E] focus:outline-none"
                 />
                 {errors.phone && (
-                  <p className="text-xs text-[#9E2B20] mt-1">{errors.phone}</p>
+                  <p id="err-phone" className="text-xs text-[#9E2B20] mt-1">
+                    {errors.phone}
+                  </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                <label
+                  htmlFor="checkout-email"
+                  className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                >
                   Email for Receipt *
                 </label>
                 <input
+                  id="checkout-email"
                   type="email"
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
+                  aria-invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? 'err-email' : undefined}
                   className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
                 />
                 {errors.email && (
-                  <p className="text-xs text-[#9E2B20] mt-1">{errors.email}</p>
+                  <p id="err-email" className="text-xs text-[#9E2B20] mt-1">
+                    {errors.email}
+                  </p>
                 )}
               </div>
             </div>
@@ -553,29 +631,39 @@ export function CheckoutView() {
             {fulfillment === 'delivery' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#1C1B19]/10">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label
+                    htmlFor="checkout-address"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
                     Street Address / Locality *
                   </label>
                   <input
+                    id="checkout-address"
                     type="text"
                     autoComplete="street-address"
                     value={addressLine}
                     onChange={(e) => setAddressLine(e.target.value)}
                     placeholder="House No., Leikai / Street, Area"
+                    aria-invalid={Boolean(errors.addressLine)}
+                    aria-describedby={errors.addressLine ? 'err-addressLine' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.addressLine && (
-                    <p className="text-xs text-[#9E2B20] mt-1">
+                    <p id="err-addressLine" className="text-xs text-[#9E2B20] mt-1">
                       {errors.addressLine}
                     </p>
                   )}
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label
+                    htmlFor="checkout-landmark"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
                     Landmark (Optional)
                   </label>
                   <input
+                    id="checkout-landmark"
                     type="text"
                     value={landmark}
                     onChange={(e) => setLandmark(e.target.value)}
@@ -585,25 +673,37 @@ export function CheckoutView() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label
+                    htmlFor="checkout-city"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
                     City / Town *
                   </label>
                   <input
+                    id="checkout-city"
                     type="text"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
+                    aria-invalid={Boolean(errors.city)}
+                    aria-describedby={errors.city ? 'err-city' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.city && (
-                    <p className="text-xs text-[#9E2B20] mt-1">{errors.city}</p>
+                    <p id="err-city" className="text-xs text-[#9E2B20] mt-1">
+                      {errors.city}
+                    </p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
-                    State *
+                  <label
+                    htmlFor="checkout-state"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
+                    State / UT *
                   </label>
                   <select
+                    id="checkout-state"
                     value={stateName}
                     onChange={(e) => setStateName(e.target.value)}
                     className="w-full h-11 px-3 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
@@ -617,20 +717,28 @@ export function CheckoutView() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label
+                    htmlFor="checkout-pincode"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
                     PIN Code *
                   </label>
                   <input
+                    id="checkout-pincode"
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
                     value={pincode}
                     onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
                     placeholder="795003"
+                    aria-invalid={Boolean(errors.pincode)}
+                    aria-describedby={errors.pincode ? 'err-pincode' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm font-mono focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.pincode && (
-                    <p className="text-xs text-[#9E2B20] mt-1">{errors.pincode}</p>
+                    <p id="err-pincode" className="text-xs text-[#9E2B20] mt-1">
+                      {errors.pincode}
+                    </p>
                   )}
                 </div>
               </div>
@@ -663,10 +771,14 @@ export function CheckoutView() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                    <label
+                      htmlFor="checkout-pickup-day"
+                      className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                    >
                       Preferred Pickup Day
                     </label>
                     <select
+                      id="checkout-pickup-day"
                       value={pickupDay}
                       onChange={(e) => setPickupDay(e.target.value)}
                       className="w-full h-11 px-3 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
@@ -680,10 +792,14 @@ export function CheckoutView() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                    <label
+                      htmlFor="checkout-pickup-slot"
+                      className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                    >
                       Pickup Time Window
                     </label>
                     <select
+                      id="checkout-pickup-slot"
                       value={pickupSlot}
                       onChange={(e) => setPickupSlot(e.target.value)}
                       className="w-full h-11 px-3 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
@@ -701,10 +817,14 @@ export function CheckoutView() {
 
             {/* Optional Order / Finishing Instructions */}
             <div className="pt-3 border-t border-[#1C1B19]/10">
-              <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+              <label
+                htmlFor="checkout-order-note"
+                className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+              >
                 Delivery or Hardware Note (Optional)
               </label>
               <input
+                id="checkout-order-note"
                 type="text"
                 value={orderNote}
                 onChange={(e) => setOrderNote(e.target.value)}
@@ -717,7 +837,7 @@ export function CheckoutView() {
           {/* 2. Payment Method Selector */}
           <section className="rounded-md bg-[#FBF9F5] border border-[#1C1B19]/12 p-5 sm:p-6 space-y-5">
             <h2 className="font-serif text-2xl font-medium text-[#1C1B19]">
-              02. Payment Method (INR)
+              02. Payment Method (INR · Simulated)
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -749,6 +869,7 @@ export function CheckoutView() {
                   <button
                     key={method.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setPaymentMethod(method.id)}
                     className={`p-4 rounded-md border text-left transition-colors cursor-pointer ${
                       active
@@ -777,6 +898,7 @@ export function CheckoutView() {
                     <button
                       key={app}
                       type="button"
+                      aria-pressed={upiApp === app}
                       onClick={() => setUpiApp(app)}
                       className={`px-3.5 py-2 rounded-md border text-xs font-medium cursor-pointer transition-colors ${
                         upiApp === app
@@ -789,18 +911,26 @@ export function CheckoutView() {
                   ))}
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label
+                    htmlFor="checkout-upi-id"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
                     Your UPI ID ({upiApp}) *
                   </label>
                   <input
+                    id="checkout-upi-id"
                     type="text"
                     value={upiId}
                     onChange={(e) => setUpiId(e.target.value)}
                     placeholder="yourname@okaxis or 9862000000@ybl"
+                    aria-invalid={Boolean(errors.upiId)}
+                    aria-describedby={errors.upiId ? 'err-upiId' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm font-mono focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.upiId && (
-                    <p className="text-xs text-[#9E2B20] mt-1">{errors.upiId}</p>
+                    <p id="err-upiId" className="text-xs text-[#9E2B20] mt-1">
+                      {errors.upiId}
+                    </p>
                   )}
                 </div>
               </div>
@@ -809,74 +939,102 @@ export function CheckoutView() {
             {paymentMethod === 'card' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
-                    Name on Card *
+                  <label
+                    htmlFor="checkout-card-name"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
+                    Name on Card (Test / Demo) *
                   </label>
                   <input
+                    id="checkout-card-name"
                     type="text"
                     value={cardName}
                     onChange={(e) => setCardName(e.target.value)}
                     placeholder="Full name as printed on card"
+                    aria-invalid={Boolean(errors.cardName)}
+                    aria-describedby={errors.cardName ? 'err-cardName' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.cardName && (
-                    <p className="text-xs text-[#9E2B20] mt-1">{errors.cardName}</p>
+                    <p id="err-cardName" className="text-xs text-[#9E2B20] mt-1">
+                      {errors.cardName}
+                    </p>
                   )}
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
-                    Card Number *
+                  <label
+                    htmlFor="checkout-card-number"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
+                    Card Number (Demo — e.g. 4242 4242 4242 4242) *
                   </label>
                   <input
+                    id="checkout-card-number"
                     type="text"
                     inputMode="numeric"
                     value={cardNumber}
                     onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
-                    placeholder="4532 0000 0000 1234"
+                    placeholder="4242 4242 4242 4242"
+                    aria-invalid={Boolean(errors.cardNumber)}
+                    aria-describedby={errors.cardNumber ? 'err-cardNumber' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm font-mono focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.cardNumber && (
-                    <p className="text-xs text-[#9E2B20] mt-1">
+                    <p id="err-cardNumber" className="text-xs text-[#9E2B20] mt-1">
                       {errors.cardNumber}
                     </p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label
+                    htmlFor="checkout-card-expiry"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
                     Expiry (MM/YY) *
                   </label>
                   <input
+                    id="checkout-card-expiry"
                     type="text"
                     inputMode="numeric"
                     value={cardExpiry}
                     onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
                     placeholder="08/29"
+                    aria-invalid={Boolean(errors.cardExpiry)}
+                    aria-describedby={errors.cardExpiry ? 'err-cardExpiry' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm font-mono focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.cardExpiry && (
-                    <p className="text-xs text-[#9E2B20] mt-1">
+                    <p id="err-cardExpiry" className="text-xs text-[#9E2B20] mt-1">
                       {errors.cardExpiry}
                     </p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#1C1B19] mb-1.5">
+                  <label
+                    htmlFor="checkout-card-cvv"
+                    className="block text-xs font-medium text-[#1C1B19] mb-1.5"
+                  >
                     CVV *
                   </label>
                   <input
+                    id="checkout-card-cvv"
                     type="password"
                     inputMode="numeric"
                     maxLength={4}
                     value={cardCvv}
                     onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, ''))}
                     placeholder="123"
+                    aria-invalid={Boolean(errors.cardCvv)}
+                    aria-describedby={errors.cardCvv ? 'err-cardCvv' : undefined}
                     className="w-full h-11 px-3.5 rounded-md bg-[#F6F3EC] border border-[#1C1B19]/18 text-base sm:text-sm font-mono focus:border-[#9A7B3E] focus:outline-none"
                   />
                   {errors.cardCvv && (
-                    <p className="text-xs text-[#9E2B20] mt-1">{errors.cardCvv}</p>
+                    <p id="err-cardCvv" className="text-xs text-[#9E2B20] mt-1">
+                      {errors.cardCvv}
+                    </p>
                   )}
                 </div>
               </div>
@@ -1021,12 +1179,12 @@ export function CheckoutView() {
             className="w-full h-12 rounded-md bg-[#1C1B19] text-[#F6F3EC] hover:bg-[#32302C] transition-colors text-sm font-medium cursor-pointer"
           >
             {paymentMethod === 'cod'
-              ? `Confirm Order · ${formatInr(grandTotalInr)}`
-              : `Pay & Place Order · ${formatInr(grandTotalInr)}`}
+              ? `Confirm Demo Order · ${formatInr(grandTotalInr)}`
+              : `Place Demo Order · ${formatInr(grandTotalInr)}`}
           </button>
 
           <p className="text-[11px] text-[#625D55] text-center">
-            Order receipts are saved automatically in your local Order History.
+            Demo order receipts are saved automatically in your local Order History.
           </p>
         </aside>
       </form>

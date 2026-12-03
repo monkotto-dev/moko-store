@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { CATEGORIES, STORE_INFO } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { STORAGE_KEYS } from '../utils/storage';
+import { isValidEmail } from '../utils/validation';
 
 export function Footer() {
   const { navigate, openCategory, showToast } = useStore();
   const [emailInput, setEmailInput] = useState('');
   const [subscribed, setSubscribed] = useState(() => {
     try {
-      return Boolean(window.localStorage.getItem('moko_store_newsletter_v1'));
+      return Boolean(window.localStorage.getItem(STORAGE_KEYS.newsletter));
     } catch {
       return false;
     }
@@ -17,12 +19,12 @@ export function Footer() {
   const handleSubscribe = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = emailInput.trim();
-    if (!cleaned || !cleaned.includes('@') || !cleaned.includes('.')) {
+    if (!isValidEmail(cleaned)) {
       setEmailError('Enter a valid email address.');
       return;
     }
     try {
-      window.localStorage.setItem('moko_store_newsletter_v1', cleaned);
+      window.localStorage.setItem(STORAGE_KEYS.newsletter, cleaned);
     } catch {
       // ignore
     }

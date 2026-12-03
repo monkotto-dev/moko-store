@@ -1,6 +1,7 @@
 import { StoreProvider, useStore } from './context/StoreContext';
 import { BagDrawer } from './components/BagDrawer';
 import { CheckoutView } from './components/CheckoutView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { HomeView } from './components/HomeView';
 import { Navbar } from './components/Navbar';
@@ -23,7 +24,7 @@ function MokoStoreShell() {
         {view.name === 'home' && <HomeView />}
         {view.name === 'shop' && <ShopView />}
         {view.name === 'product' && (
-          <ProductDetailView productId={view.productId} />
+          <ProductDetailView key={view.productId} productId={view.productId} />
         )}
         {view.name === 'checkout' && <CheckoutView />}
         {view.name === 'showroom' && <ShowroomView />}
@@ -42,8 +43,10 @@ function MokoStoreShell() {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <MokoStoreShell />
-    </StoreProvider>
+    <ErrorBoundary>
+      <StoreProvider>
+        <MokoStoreShell />
+      </StoreProvider>
+    </ErrorBoundary>
   );
 }

@@ -1,5 +1,5 @@
 import { ArrowRight, MapPin } from 'lucide-react';
-import heroManipurImg from '../assets/images/hero_manipur_moko_1796295898128.jpg';
+import heroManipurImg from '../assets/images/hero_manipur_moko_1796295898128.webp';
 import { CATEGORIES, PRODUCTS, STORE_INFO } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { ProductCard } from './ProductCard';
@@ -20,8 +20,9 @@ export function HomeView() {
             src={heroManipurImg}
             alt="Sunlit Moko Store pavilion overlooking misty Manipur hills and Loktak Lake with brass hardware, stoneware, handloom textiles, and gold filigree jewellery on travertine"
             loading="eager"
+            fetchPriority="high"
             objectPosition="62% 48%"
-            className="w-full h-full object-cover"
+            className="w-full h-full"
           />
           {/* Measured Multi-Directional Contrast Scrim (WCAG AA+ over every frame region) */}
           <div
