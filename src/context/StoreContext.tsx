@@ -1,12 +1,7 @@
 import type React from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  CATEGORIES,
-  PRODUCTS,
-  STORE_INFO,
-  getCategoryById,
-  getProductById,
-} from '../data/catalog';
+import { PRODUCTS, STORE_INFO, getProductById } from '../data/catalog';
+import { storeRepository } from '../services/storeRepository';
 import type {
   BagItem,
   CategoryId,
@@ -16,54 +11,8 @@ import type {
   StoreView,
   ToastItem,
 } from '../types/store';
-import { storeRepository } from '../services/storeRepository';
-
-const VALID_CATEGORY_IDS = new Set<string>(CATEGORIES.map((c) => c.id));
-
-function parseHashLocation(): { view: StoreView; category?: CategoryId | 'all' } {
-  try {
-    const rawHash = window.location.hash.replace(/^#/, '') || '/';
-    const clean = rawHash.startsWith('/') ? rawHash : `/${rawHash}`;
-    const parts = clean.split('/').filter(Boolean);
-
-    if (parts.length === 0) {
-      return { view: { name: 'home' } };
-    }
-    if (parts[0] === 'shop') {
-      const cat = parts[1];
-      if (cat && VALID_CATEGORY_IDS.has(cat)) {
-        return { view: { name: 'shop' }, category: cat as CategoryId };
-      }
-      return { view: { name: 'shop' }, category: 'all' };
-    }
-    if (parts[0] === 'product' && parts[1]) {
-      return { view: { name: 'product', productId: decodeURIComponent(parts[1]) } };
-    }
-    if (parts[0] === 'checkout') return { view: { name: 'checkout' } };
-    if (parts[0] === 'showroom') return { view: { name: 'showroom' } };
-    if (parts[0] === 'orders') return { view: { name: 'orders' } };
-    return { view: { name: 'home' } };
-  } catch {
-    return { view: { name: 'home' } };
-  }
-}
-
-function buildHash(view: StoreView, category?: CategoryId | 'all'): string {
-  switch (view.name) {
-    case 'home':
-      return '#/';
-    case 'shop':
-      return category && category !== 'all' ? `#/shop/${category}` : '#/shop';
-    case 'product':
-      return `#/product/${encodeURIComponent(view.productId)}`;
-    case 'checkout':
-      return '#/checkout';
-    case 'showroom':
-      return '#/showroom';
-    case 'orders':
-      return '#/orders';
-  }
-}
+import { CatalogFilterProvider, useCatalogFilters } from './CatalogFilterContext';
+import { buildHash, getDocumentTitle, parseHashLocation } from './hashRouter';
 
 function clampQuantity(qty: number): number {
   if (!Number.isFinite(qty)) return 1;
@@ -137,17 +86,28 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const initialLoc = useMemo(() => parseHashLocation(), []);
-  const [view, setView] = useState<StoreView>(initialLoc.view);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategoryState] = useState<CategoryId | 'all'>(
-    initialLoc.category ?? 'all'
-  );
-  const [priceBand, setPriceBand] = useState<PriceBand>('all');
-  const [inStockOnly, setInStockOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortOption>('featured');
+function StoreProviderInner({
+  initialView,
+  children,
+}: {
+  initialView: StoreView;
+  children: React.ReactNode;
+}) {
+  const {
+    searchQuery,
+    setSearchQuery,
+    selectedCategory,
+    setSelectedCategoryRaw,
+    priceBand,
+    setPriceBand,
+    inStockOnly,
+    setInStockOnly,
+    sortBy,
+    setSortBy,
+    resetFilterValues,
+  } = useCatalogFilters();
 
+  const [view, setView] = useState<StoreView>(initialView);
   const [bag, setBag] = useState<BagItem[]>(() => storeRepository.loadBag());
   const [wishlist, setWishlist] = useState<string[]>(() =>
     storeRepository.loadWishlist()
@@ -168,7 +128,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isSearchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<ToastItem | null>(null);
 
-  // Sync browser Back / Forward hash changes
   useEffect(() => {
     const onHashChange = () => {
       const parsed = parseHashLocation();
@@ -177,7 +136,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setLatestOrder(null);
       }
       if (parsed.category) {
-        setSelectedCategoryState(parsed.category);
+        setSelectedCategoryRaw(parsed.category);
       }
       setBagOpen(false);
       setWishlistOpen(false);
@@ -186,38 +145,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  }, [setSelectedCategoryRaw]);
 
-  // Update document.title per active view
   useEffect(() => {
-    const base = `${STORE_INFO.name} — Thongju, Imphal`;
-    switch (view.name) {
-      case 'home':
-        document.title = `${STORE_INFO.name} — Curated Boutique & Home Finishing | Thongju, Imphal`;
-        break;
-      case 'shop': {
-        const cat = selectedCategory === 'all' ? null : getCategoryById(selectedCategory);
-        document.title = cat ? `${cat.name} | ${base}` : `All Collections | ${base}`;
-        break;
-      }
-      case 'product': {
-        const p = getProductById(view.productId);
-        document.title = p ? `${p.name} | ${base}` : `Piece Not Found | ${base}`;
-        break;
-      }
-      case 'checkout':
-        document.title = `Checkout | ${base}`;
-        break;
-      case 'showroom':
-        document.title = `Showroom & Contact | ${base}`;
-        break;
-      case 'orders':
-        document.title = `Your Orders | ${base}`;
-        break;
-    }
+    document.title = getDocumentTitle(view, selectedCategory);
   }, [view, selectedCategory]);
 
-  // Global keyboard shortcuts (Cmd/Ctrl+K for search, Escape to close drawers)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -235,7 +168,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Body scroll lock when any overlay drawer/modal is open
   const anyOverlayOpen = isBagOpen || isWishlistOpen || isSearchOpen;
   useEffect(() => {
     if (!anyOverlayOpen) return;
@@ -246,7 +178,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [anyOverlayOpen]);
 
-  // Track recently viewed products
   const viewedProductId = view.name === 'product' ? view.productId : '';
   useEffect(() => {
     if (viewedProductId && getProductById(viewedProductId)) {
@@ -256,7 +187,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [viewedProductId]);
 
-  // Persist states via repository seam
   useEffect(() => {
     storeRepository.saveBag(bag);
   }, [bag]);
@@ -280,20 +210,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const toastId = toast?.id;
   useEffect(() => {
     if (!toastId) return;
-    const timer = window.setTimeout(() => {
-      setToast(null);
-    }, 3600);
+    const timer = window.setTimeout(() => setToast(null), 3600);
     return () => window.clearTimeout(timer);
   }, [toastId]);
 
   const showToast = useCallback(
     (message: string, actionLabel?: string, onAction?: () => void) => {
-      setToast({
-        id: Date.now() + Math.random(),
-        message,
-        actionLabel,
-        onAction,
-      });
+      setToast({ id: Date.now() + Math.random(), message, actionLabel, onAction });
     },
     []
   );
@@ -310,9 +233,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const navigate = useCallback(
     (next: StoreView) => {
       setView(next);
-      if (next.name !== 'checkout') {
-        setLatestOrder(null);
-      }
+      if (next.name !== 'checkout') setLatestOrder(null);
       pushHash(next, next.name === 'shop' ? selectedCategory : undefined);
       setBagOpen(false);
       setWishlistOpen(false);
@@ -324,17 +245,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedCategory = useCallback(
     (cat: CategoryId | 'all') => {
-      setSelectedCategoryState(cat);
-      if (view.name === 'shop') {
-        pushHash({ name: 'shop' }, cat);
-      }
+      setSelectedCategoryRaw(cat);
+      if (view.name === 'shop') pushHash({ name: 'shop' }, cat);
     },
-    [pushHash, view.name]
+    [pushHash, setSelectedCategoryRaw, view.name]
   );
 
   const openCategory = useCallback(
     (category: CategoryId | 'all') => {
-      setSelectedCategoryState(category);
+      setSelectedCategoryRaw(category);
       setView({ name: 'shop' });
       setLatestOrder(null);
       pushHash({ name: 'shop' }, category);
@@ -343,7 +262,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSearchOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [pushHash]
+    [pushHash, setSelectedCategoryRaw]
   );
 
   const openProduct = useCallback(
@@ -361,15 +280,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetFilters = useCallback(() => {
-    setSearchQuery('');
-    setSelectedCategoryState('all');
-    setPriceBand('all');
-    setInStockOnly(false);
-    setSortBy('featured');
-    if (view.name === 'shop') {
-      pushHash({ name: 'shop' }, 'all');
-    }
-  }, [pushHash, view.name]);
+    resetFilterValues();
+    if (view.name === 'shop') pushHash({ name: 'shop' }, 'all');
+  }, [pushHash, resetFilterValues, view.name]);
 
   const addToBag = useCallback(
     (productId: string, variantId?: string, quantity = 1, openDrawer = false) => {
@@ -458,9 +371,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const applyPromoCode = useCallback(
     (raw: string): { ok: boolean; message: string } => {
       const cleaned = raw.trim().toUpperCase();
-      if (!cleaned) {
-        return { ok: false, message: 'Enter a promo code to apply.' };
-      }
+      if (!cleaned) return { ok: false, message: 'Enter a promo code to apply.' };
       if (cleaned === STORE_INFO.promoCode) {
         setPromoCode(STORE_INFO.promoCode);
         showToast('Code MOKO10 applied — 10% off your bag.');
@@ -474,9 +385,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  const removePromoCode = useCallback(() => {
-    setPromoCode('');
-  }, []);
+  const removePromoCode = useCallback(() => setPromoCode(''), []);
 
   const isWishlisted = useCallback(
     (productId: string) => wishlist.includes(productId),
@@ -666,11 +575,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       openCategory,
       openProduct,
       searchQuery,
+      setSearchQuery,
       selectedCategory,
       setSelectedCategory,
       priceBand,
+      setPriceBand,
       inStockOnly,
+      setInStockOnly,
       sortBy,
+      setSortBy,
       resetFilters,
       bag,
       bagCount,
@@ -706,6 +619,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const initialLoc = useMemo(() => parseHashLocation(), []);
+  return (
+    <CatalogFilterProvider initialCategory={initialLoc.category ?? 'all'}>
+      <StoreProviderInner initialView={initialLoc.view}>
+        {children}
+      </StoreProviderInner>
+    </CatalogFilterProvider>
+  );
+}
+
 export function useStore(): StoreContextValue {
   const ctx = useContext(StoreContext);
   if (!ctx) {
@@ -713,3 +637,5 @@ export function useStore(): StoreContextValue {
   }
   return ctx;
 }
+
+export { useCatalogFilters };

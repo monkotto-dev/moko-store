@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowLeft,
-  Check,
-  ChevronDown,
   Heart,
   MapPin,
-  Maximize2,
   Minus,
   Plus,
   Ruler,
@@ -13,7 +10,6 @@ import {
   ShieldCheck,
   Truck,
   Wrench,
-  X,
 } from 'lucide-react';
 import {
   PRODUCTS,
@@ -23,9 +19,10 @@ import {
   getProductById,
 } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
-import { useFocusTrap } from '../hooks/useFocusTrap';
 import { ProductCard } from './ProductCard';
-import { SmartImage } from './SmartImage';
+import { ProductAccordion } from './product/ProductAccordion';
+import { ProductGallery } from './product/ProductGallery';
+import { ProductGuides } from './product/ProductGuides';
 
 interface ProductDetailViewProps {
   productId: string;
@@ -47,27 +44,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
     product?.variants[0]?.id ?? ''
   );
   const [quantity, setQuantity] = useState(1);
-  const [viewMode, setViewMode] = useState<'focus' | 'full'>('focus');
-  const [openAccordion, setOpenAccordion] = useState<'story' | 'specs' | 'care' | null>('story');
-  const [zoomOpen, setZoomOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  const zoomDialogRef = useRef<HTMLDivElement>(null);
-
-  useFocusTrap(zoomDialogRef, zoomOpen);
-
-  useEffect(() => {
-    if (!zoomOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [zoomOpen]);
 
   if (!product) {
     return (
@@ -119,14 +96,13 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
     }
   };
 
-  const toggleAccordion = (section: 'story' | 'specs' | 'care') => {
-    setOpenAccordion((prev) => (prev === section ? null : section));
-  };
-
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-24 sm:pt-10 lg:py-12">
       {/* Breadcrumb */}
-      <div className="flex items-center justify-between gap-4 mb-6 sm:mb-8 text-xs text-[#625D55]">
+      <nav
+        aria-label="Breadcrumb"
+        className="flex items-center justify-between gap-4 mb-6 sm:mb-8 text-xs text-[#625D55]"
+      >
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
@@ -155,87 +131,13 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to {category?.shortName}</span>
         </button>
-      </div>
+      </nav>
 
       {/* Main Split PDP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-14 items-start">
-        {/* Sticky Left Gallery */}
-        <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
-          <div className="relative group aspect-[4/3] w-full rounded-md overflow-hidden bg-[#EFEAE0] border border-[#1C1B19]/10">
-            <button
-              type="button"
-              onClick={() => setZoomOpen(true)}
-              aria-label={`Inspect ${product.name} full screen`}
-              className="block w-full h-full cursor-zoom-in text-left"
-            >
-              <SmartImage
-                src={product.image}
-                alt={product.imageAlt}
-                objectPosition={viewMode === 'focus' ? product.imageObjectPosition : '50% 50%'}
-                scale={viewMode === 'focus' ? product.imageScale : 1}
-                fallbackLabel={product.name}
-                loading="eager"
-                className="transition-all duration-500 ease-out"
-              />
-            </button>
+        <ProductGallery product={product} />
 
-            <button
-              type="button"
-              onClick={() => setZoomOpen(true)}
-              aria-label="Open full-screen zoom view"
-              className="absolute bottom-3 right-3 h-9 px-3 rounded-md bg-[#1C1B19]/75 backdrop-blur-sm text-[#FBF9F5] hover:bg-[#1C1B19] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>Inspect</span>
-            </button>
-          </div>
-
-          {/* Framing Thumbnails */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            <button
-              type="button"
-              onClick={() => setViewMode('focus')}
-              className={`group flex items-center gap-3 p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
-                viewMode === 'focus'
-                  ? 'border-[#1C1B19] bg-[#FBF9F5]'
-                  : 'border-[#1C1B19]/12 bg-transparent hover:border-[#1C1B19]/30'
-              }`}
-            >
-              <div className="w-14 sm:w-16 h-11 sm:h-12 rounded-sm overflow-hidden bg-[#EFEAE0] shrink-0">
-                <SmartImage
-                  src={product.image}
-                  alt={`${product.name} detail view`}
-                  objectPosition={product.imageObjectPosition}
-                  scale={product.imageScale}
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#1C1B19] truncate">Detail Framing</p>
-                <p className="text-[11px] text-[#625D55] truncate">Focused piece study</p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('full')}
-              className={`group flex items-center gap-3 p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
-                viewMode === 'full'
-                  ? 'border-[#1C1B19] bg-[#FBF9F5]'
-                  : 'border-[#1C1B19]/12 bg-transparent hover:border-[#1C1B19]/30'
-              }`}
-            >
-              <div className="w-14 sm:w-16 h-11 sm:h-12 rounded-sm overflow-hidden bg-[#EFEAE0] shrink-0">
-                <SmartImage src={product.image} alt={`${product.name} collection view`} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#1C1B19] truncate">Studio Collection</p>
-                <p className="text-[11px] text-[#625D55] truncate">Full styling context</p>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* Contiguous Right Purchase Module */}
+        {/* Right Purchase Module */}
         <div className="lg:col-span-5 space-y-6">
           <div className="space-y-3 pb-6 border-b border-[#1C1B19]/10">
             <div className="flex items-center justify-between gap-2">
@@ -275,7 +177,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
             </p>
           </div>
 
-          {/* Variant Selector + Contextual Size/Hardware Guide */}
+          {/* Variant Selector + Contextual Guide */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-medium text-[#1C1B19] uppercase tracking-[0.1em]">
@@ -287,6 +189,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
                 {(hasGarmentSizes || product.category === 'hardware') && (
                   <button
                     type="button"
+                    aria-expanded={guideOpen}
                     onClick={() => setGuideOpen((v) => !v)}
                     className="inline-flex items-center gap-1 text-[#7D612D] hover:text-[#1C1B19] font-medium underline underline-offset-4 cursor-pointer"
                   >
@@ -313,6 +216,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
                   <button
                     key={variant.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedVariantId(variant.id)}
                     className={`min-h-[40px] px-3.5 py-2 rounded-md border text-xs font-medium transition-colors inline-flex items-center gap-2 cursor-pointer ${
                       isSelected
@@ -339,56 +243,11 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
               })}
             </div>
 
-            {/* Expandable Clothing Size Guide / Hardware Fitting Spec */}
             {guideOpen && hasGarmentSizes && (
-              <div className="rounded-md bg-[#FBF9F5] border border-[#1C1B19]/15 p-4 text-xs space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-[#1C1B19]">Garment Measurements (Inches)</p>
-                  <button
-                    type="button"
-                    onClick={() => setGuideOpen(false)}
-                    className="text-[#625D55] hover:text-[#1C1B19] cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
-                <table className="w-full text-left font-mono tabular-nums">
-                  <thead className="text-[#625D55] border-b border-[#1C1B19]/10">
-                    <tr>
-                      <th className="py-1.5 font-medium">Size</th>
-                      <th className="py-1.5 font-medium">Chest</th>
-                      <th className="py-1.5 font-medium">Shoulder</th>
-                      <th className="py-1.5 font-medium">Length</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1C1B19]/8 text-[#1C1B19]">
-                    <tr><td className="py-1.5">S</td><td>39"</td><td>17.5"</td><td>28"</td></tr>
-                    <tr><td className="py-1.5">M</td><td>41"</td><td>18.2"</td><td>29"</td></tr>
-                    <tr><td className="py-1.5">L</td><td>43.5"</td><td>19"</td><td>30"</td></tr>
-                    <tr><td className="py-1.5">XL</td><td>46"</td><td>19.8"</td><td>30.5"</td></tr>
-                  </tbody>
-                </table>
-              </div>
+              <ProductGuides type="garment" onClose={() => setGuideOpen(false)} />
             )}
-
             {guideOpen && product.category === 'hardware' && (
-              <div className="rounded-md bg-[#FBF9F5] border border-[#1C1B19]/15 p-4 text-xs space-y-2 text-[#32302C]">
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-[#1C1B19]">Architectural Installation Notes</p>
-                  <button
-                    type="button"
-                    onClick={() => setGuideOpen(false)}
-                    className="text-[#625D55] hover:text-[#1C1B19] cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
-                <ul className="space-y-1.5 list-disc pl-4">
-                  <li>Supplied with M4 solid-thread rear bolts (25 mm &amp; 35 mm lengths for cabinet doors 16–28 mm thick).</li>
-                  <li>Door levers fit standard 35 mm–50 mm interior timber doors with an 8 mm heavy-duty steel spindle.</li>
-                  <li>Need custom screw lengths or bulk room-by-room hardware packing? Mention it in your Checkout Note or call our Thongju desk.</li>
-                </ul>
-              </div>
+              <ProductGuides type="hardware" onClose={() => setGuideOpen(false)} />
             )}
           </div>
 
@@ -432,6 +291,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
               type="button"
               onClick={() => toggleWishlist(product.id)}
               aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
+              aria-pressed={saved}
               className={`h-12 px-4 rounded-md border transition-colors inline-flex items-center justify-center gap-2 text-sm font-medium whitespace-nowrap cursor-pointer ${
                 saved
                   ? 'border-[#9A7B3E] bg-[#9A7B3E]/10 text-[#7D612D]'
@@ -473,84 +333,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
             </div>
           </div>
 
-          {/* Expandable Product Specs Accordion (Clean Independent Toggle) */}
-          <div className="border-t border-[#1C1B19]/12 divide-y divide-[#1C1B19]/12">
-            <div>
-              <button
-                type="button"
-                aria-expanded={openAccordion === 'story'}
-                onClick={() => toggleAccordion('story')}
-                className="w-full py-4 flex items-center justify-between text-left text-sm font-medium text-[#1C1B19] cursor-pointer"
-              >
-                <span>Craft &amp; Provenance</span>
-                <ChevronDown
-                  className={`w-4 h-4 text-[#625D55] transition-transform ${
-                    openAccordion === 'story' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {openAccordion === 'story' && (
-                <div className="pb-4 text-sm text-[#625D55] space-y-2 leading-relaxed">
-                  <p>{product.story}</p>
-                  <p className="text-xs text-[#7D612D] font-medium pt-1">
-                    Origin: {product.origin}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <button
-                type="button"
-                aria-expanded={openAccordion === 'specs'}
-                onClick={() => toggleAccordion('specs')}
-                className="w-full py-4 flex items-center justify-between text-left text-sm font-medium text-[#1C1B19] cursor-pointer"
-              >
-                <span>Materials &amp; Dimensions</span>
-                <ChevronDown
-                  className={`w-4 h-4 text-[#625D55] transition-transform ${
-                    openAccordion === 'specs' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {openAccordion === 'specs' && (
-                <div className="pb-4 text-sm text-[#625D55] space-y-2">
-                  <p>
-                    <span className="font-medium text-[#1C1B19]">Material:</span>{' '}
-                    {product.material}
-                  </p>
-                  <p className="font-mono text-xs text-[#32302C]">
-                    {product.dimensions}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <button
-                type="button"
-                aria-expanded={openAccordion === 'care'}
-                onClick={() => toggleAccordion('care')}
-                className="w-full py-4 flex items-center justify-between text-left text-sm font-medium text-[#1C1B19] cursor-pointer"
-              >
-                <span>Care &amp; Returns</span>
-                <ChevronDown
-                  className={`w-4 h-4 text-[#625D55] transition-transform ${
-                    openAccordion === 'care' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {openAccordion === 'care' && (
-                <div className="pb-4 text-sm text-[#625D55] space-y-2 leading-relaxed">
-                  <p>{product.care}</p>
-                  <p className="flex items-center gap-1.5 text-xs text-[#32302C]">
-                    <Check className="w-3.5 h-3.5 text-[#2D5E2A]" />
-                    7-day easy exchange at Thongju showroom or via courier.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
+          <ProductAccordion product={product} />
         </div>
       </div>
 
@@ -582,75 +365,7 @@ export function ProductDetailView({ productId }: ProductDetailViewProps) {
         </section>
       )}
 
-      {/* Full-Screen Zoom Inspection Lightbox */}
-      {zoomOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#141311]/92 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-8"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Full-screen image of ${product.name}`}
-          onClick={() => setZoomOpen(false)}
-        >
-          <div
-            ref={zoomDialogRef}
-            className="relative w-full max-w-4xl flex flex-col gap-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between text-[#F6F3EC]">
-              <div>
-                <p className="font-serif text-xl sm:text-2xl">{product.name}</p>
-                <p className="text-xs text-[#C9AF79]">
-                  {viewMode === 'focus' ? 'Detail Study' : 'Full Studio Collection'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setZoomOpen(false)}
-                aria-label="Close zoom view"
-                className="w-10 h-10 rounded-md bg-[#F6F3EC]/10 hover:bg-[#F6F3EC]/20 flex items-center justify-center text-[#F6F3EC] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="aspect-[4/3] w-full rounded-md overflow-hidden bg-[#1C1B19] border border-[#F6F3EC]/15">
-              <SmartImage
-                src={product.image}
-                alt={product.imageAlt}
-                objectPosition={viewMode === 'focus' ? product.imageObjectPosition : '50% 50%'}
-                scale={viewMode === 'focus' ? product.imageScale : 1}
-              />
-            </div>
-
-            <div className="flex items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setViewMode('focus')}
-                className={`px-4 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                  viewMode === 'focus'
-                    ? 'bg-[#F6F3EC] text-[#1C1B19]'
-                    : 'bg-[#F6F3EC]/12 text-[#F6F3EC] hover:bg-[#F6F3EC]/20'
-                }`}
-              >
-                Detail Framing
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('full')}
-                className={`px-4 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                  viewMode === 'full'
-                    ? 'bg-[#F6F3EC] text-[#1C1B19]'
-                    : 'bg-[#F6F3EC]/12 text-[#F6F3EC] hover:bg-[#F6F3EC]/20'
-                }`}
-              >
-                Full Studio View
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Mobile-Only Sticky Buy Bar (Compact <= 64px to stay under 15% mobile sticky cap) */}
+      {/* Mobile-Only Sticky Buy Bar (capped <= 64px per DESIGN.md) */}
       <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-md border-t border-[#1C1B19]/12 px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-mono text-base font-semibold text-[#1C1B19] tabular-nums leading-tight">

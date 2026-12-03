@@ -88,6 +88,7 @@ export function Navbar() {
             <button
               key={item.label}
               type="button"
+              aria-current={item.active ? 'page' : undefined}
               onClick={item.onClick}
               className={`relative py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors hover:text-[#1C1B19] ${
                 item.active
@@ -125,7 +126,7 @@ export function Navbar() {
           >
             <Heart className="w-[18px] h-[18px] stroke-[1.75]" />
             {wishlistCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#9A7B3E] text-[#FBF9F5] text-[10px] font-mono font-medium tabular-nums flex items-center justify-center">
+              <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#7D612D] text-[#FBF9F5] text-[10px] font-mono font-medium tabular-nums flex items-center justify-center">
                 {wishlistCount}
               </span>
             )}

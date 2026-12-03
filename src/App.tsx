@@ -18,9 +18,15 @@ function MokoStoreShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F3EC] text-[#1C1B19]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-[#1C1B19] focus:text-[#F6F3EC] focus:text-xs focus:font-medium"
+      >
+        Skip to main content
+      </a>
       <Navbar />
 
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         {view.name === 'home' && <HomeView />}
         {view.name === 'shop' && <ShopView />}
         {view.name === 'product' && (
