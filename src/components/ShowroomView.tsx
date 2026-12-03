@@ -68,7 +68,11 @@ export function ShowroomView() {
     });
     setError('');
     setSubmitted(true);
-    showToast('Inquiry saved locally (MVP preview).');
+    showToast(
+      storeRepository.isCloudSyncEnabled()
+        ? 'Inquiry sent to Moko Store, Thongju.'
+        : 'Inquiry saved locally (MVP preview).'
+    );
   };
 
   return (
@@ -229,8 +233,11 @@ export function ShowroomView() {
               </div>
               <p className="text-sm text-[#32302C]">
                 Thank you, <strong>{name}</strong>. Your <em>{topic}</em> note
-                for <strong>{STORE_INFO.addressLine1}</strong> has been saved
-                locally in this MVP preview. For urgent enquiries, please call{' '}
+                for <strong>{STORE_INFO.addressLine1}</strong>{' '}
+                {storeRepository.isCloudSyncEnabled()
+                  ? 'has been logged for our Thongju desk.'
+                  : 'has been saved locally in this MVP preview.'}{' '}
+                For urgent enquiries, please call{' '}
                 <span className="font-mono text-xs">{STORE_INFO.phone}</span> or
                 email <span className="font-mono text-xs">{STORE_INFO.email}</span>.
               </p>

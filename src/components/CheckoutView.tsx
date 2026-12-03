@@ -313,9 +313,10 @@ export function CheckoutView() {
         <Info className="w-4 h-4 text-[#7D612D] shrink-0 mt-0.5" />
         <p className="leading-relaxed">
           <strong className="font-semibold text-[#1C1B19]">Demo Storefront Checkout:</strong>{' '}
-          No real payment is charged. Orders are saved locally in your browser
-          for previewing receipts and tracking—please do not enter real live
-          bank card credentials.
+          No real payment is charged.{' '}
+          {storeRepository.isCloudSyncEnabled()
+            ? 'Orders are recorded in Moko Store’s order database and your browser history—please do not enter real live bank card credentials.'
+            : 'Orders are saved locally in your browser for previewing receipts and tracking—please do not enter real live bank card credentials.'}
         </p>
       </div>
 
